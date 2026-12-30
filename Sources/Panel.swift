@@ -45,7 +45,7 @@ struct Panel: View {
             }
             Divider()
 
-            row("mug.fill", "Keep Mac awake", model.awakeOn ? model.awakeDetail : "Stops the screen turning off") {
+            row("cup.and.saucer.fill", "Keep Mac awake", model.awakeOn ? model.awakeDetail : "Stops the screen turning off") {
                 toggle("Keep Mac awake", model.awakeOn) { model.setAwake(on: $0) }
             }
             indented {
