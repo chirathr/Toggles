@@ -67,7 +67,7 @@ This stops the screen turning off and the Mac sleeping when idle.
 - **CPU temperature** is the hottest of the efficiency and performance cores. The sensor names in `Sensors.swift` are for
   an M3 Pro and aren't documented by Apple. Other chips may show "–" until theirs are added.
 - **Memory** is the same sum as Memory Used in Activity Monitor.
-- **Battery health** can differ by a percent or two from System Settings, which uses its own calculation.
+- **Battery health** and charge cycles appear when you hover over the battery in the panel. Health can differ by a percent or two from System Settings, which uses its own calculation.
 - **Fans** are only shown. Controlling them would need a helper with administrator access.
 
 ## Security

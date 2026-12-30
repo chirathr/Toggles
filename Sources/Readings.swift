@@ -58,6 +58,10 @@ struct MacBattery: Hashable {
         case .battery: time.map { "\($0) left" } ?? "On battery"
         }
     }
+    /// For the tooltip, because it hardly ever changes.
+    var wear: String {
+        [health.map { "Battery health \($0)%" }, cycles.map { "\($0) charge cycles" }].compactMap { $0 }.joined(separator: "\n")
+    }
     var charger: String? {
         guard pluggedIn else { return nil }
         switch (chargerWattsNow, chargerWatts) {

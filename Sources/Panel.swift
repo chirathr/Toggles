@@ -79,9 +79,8 @@ struct Panel: View {
             columns {
                 reading(batterySymbol(percent: battery.percent, charging: battery.charging), "\(battery.percent)%", battery.shortState,
                         color: battery.isLow ? .red : .green)
+                    .help(battery.wear)
             } _: { reading("powerplug.fill", battery.charger ?? "Not connected", "Charger") }
-            columns { reading("heart.fill", battery.health.map { "\($0)%" }, "Battery health") }
-                _: { reading("arrow.triangle.2.circlepath", battery.cycles.map(String.init), "Charge cycles") }
         }
     }
 

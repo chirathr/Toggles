@@ -38,6 +38,7 @@ b.charging = true; b.minutesLeft = 45
 check(b.time == "0:45" && b.state == "Charging, full in 0:45" && b.source == .charging, "charging")
 check(b.shortState == "0:45 to full" && MacBattery(percent: 80, pluggedIn: true).shortState == "Holding"
       && MacBattery(percent: 100, pluggedIn: true).shortState == "Full" && MacBattery(percent: 50, minutesLeft: 61).shortState == "1:01 left", "short states")
+check(MacBattery(percent: 80, health: 91, cycles: 203).wear == "Battery health 91%\n203 charge cycles" && b.wear.isEmpty, "wear")
 b.percent = 15
 check(!b.isLow && MacBattery(percent: 20).isLow, "low only when not charging")
 b.chargerWatts = 90
