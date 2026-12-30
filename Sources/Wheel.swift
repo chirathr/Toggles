@@ -2,10 +2,18 @@ import CoreGraphics
 import Foundation
 import Synchronization
 
+/// What the wheel feature needs from macOS.
+@MainActor
+protocol ScrollEvents {
+    /// Returns false if there is no permission.
+    func start() -> Bool
+    func stop()
+}
+
 /// Receives scroll events from macOS and passes them through Flip.swift.
 /// This is the only part that needs the permission. It asks for scroll events and nothing else.
 @MainActor
-final class Wheel {
+final class Wheel: ScrollEvents {
     /// 0 to 10. See Flip.swift.
     nonisolated static let linesPerTick = Atomic<Int>(3)
     /// Called on the main thread when macOS has paused the events.
@@ -14,7 +22,6 @@ final class Wheel {
     private var tap: CFMachPort?
     private var loop: CFRunLoop?
 
-    /// Returns false if there is no permission.
     func start() -> Bool {
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: true)

@@ -19,10 +19,6 @@ struct Visibility: Equatable {
         showsPanel && open.contains(part) && (part != .thumb || open.contains(.devices))  // the thumb button is inside Devices
     }
 
-    /// Seconds between readings: every second for the panel, and otherwise every 10, only for numbers in the menu bar.
-    /// Nil, so no timer at all, with no such numbers or with the screen off.
-    func readingPause(numbersInMenuBar: Bool) -> Double? {
-        if showsPanel { return 1 }
-        return showsMenuBar && numbersInMenuBar ? 10 : nil
-    }
+    /// The panel has just been opened, so what isn't kept up to date while it is closed has to be looked at again.
+    func justOpened(since old: Visibility) -> Bool { panelOpen && !old.panelOpen }
 }

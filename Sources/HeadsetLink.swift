@@ -1,9 +1,16 @@
 import Foundation
 import IOKit.serial
 
+@MainActor
+protocol HeadsetPort: AnyObject {
+    var onChange: (Headset?) -> Void { get set }
+    func refresh()
+    func close()
+}
+
 /// The serial port of a Sony INZONE dongle, whose switch must be on PC. Open only while the panel is, so it costs nothing otherwise.
 @MainActor
-final class HeadsetLink {
+final class HeadsetLink: HeadsetPort {
     /// Nil when there is no dongle, or the headset is off.
     var onChange: (Headset?) -> Void = { _ in }
 

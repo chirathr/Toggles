@@ -1,4 +1,3 @@
-import Combine
 import SwiftUI
 
 /// Two items in the menu bar: the readings, which open the panel, and the cup, where a click keeps the Mac awake.
@@ -8,7 +7,7 @@ final class MenuBar: NSObject, NSPopoverDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let popover = NSPopover()
     private let model: Model
-    private var changes: AnyCancellable?
+    private var watcher: Watcher<BarContent>?
     private var drawn: [AnyHashable]?
     private(set) var cup: NSStatusItem?
     private var cupIsFull: Bool?
@@ -21,28 +20,21 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         item.button?.action = #selector(clicked)
         popover.behavior = .transient  // closes on a click elsewhere
         popover.delegate = self
-        update()
-        // Published values change just after this is announced, so wait for the next turn.
-        changes = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in self?.update() }
+        watcher = Watcher({ BarContent(model.readings, model.awake) }, update: { [weak self] in self?.show($0) })
     }
 
-    func update() {
-        updateCup()
+    private func show(_ now: BarContent) {
+        updateCup(now.cup)
         guard let button = item.button else { return }
-        let readings = model.readings
-        let battery = model.shown.contains(.battery) ? readings.battery : nil
-        let rows = [model.shown.contains(.cpu) ? readings.cpuText ?? "–" : nil, model.shown.contains(.power) ? readings.wholeWattsText ?? "–" : nil].compactMap { $0 }
-
-        let memory = model.shown.contains(.memory) ? readings.memoryFill(steps: Icon.memorySteps) : nil
-        let hasNothing = battery == nil && rows.isEmpty && memory == nil  // then two switches are shown, because something must open the panel
+        let readings = now.readings, battery = readings.battery, memory = readings.memoryFill
 
         // Draw again only when something visible has changed.
-        let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, memory, memory == nil ? nil : readings.pressure, hasNothing && model.awakeOn]
+        let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, readings.rows, memory, memory == nil ? nil : readings.pressure, now.switches]
         if content != drawn {
             drawn = content
-            var pieces = [battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows, widest: model.shown.contains(.power) ? "88W" : "88°"),
+            var pieces = [battery.map(Icon.battery), readings.rows.isEmpty ? nil : Icon.text(readings.rows, widest: readings.showsPower ? "88W" : "88°"),
                           memory.map { Icon.memory(fill: $0, readings.pressure) }].compactMap { $0 }
-            if hasNothing { pieces = [Icon.switches(awake: model.awakeOn)] }
+            if let switches = now.switches { pieces = [Icon.switches(awake: switches)] }
             let oldWidth = button.image?.size.width
             button.image = Icon.joined(pieces)
             if popover.isShown, oldWidth != button.image?.size.width {
@@ -53,7 +45,7 @@ final class MenuBar: NSObject, NSPopoverDelegate {
                 }
             }
         }
-        let tip = ["Toggles", battery.map { "Battery \($0.percent)%. \($0.state)" }, memory.flatMap { _ in readings.memoryText }.map {
+        let tip = ["Toggles", battery.map { "Battery \($0.percent)%. \($0.state)" }, readings.memoryText.map {
             "Memory \($0). \(readings.pressure.text) pressure"
         }].compactMap { $0 }.joined(separator: "\n")
         if button.toolTip != tip {
@@ -62,8 +54,8 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         }
     }
 
-    private func updateCup() {
-        guard model.shown.contains(.cup) else {
+    private func updateCup(_ now: (isFull: Bool, tip: String)?) {
+        guard let now else {
             cup.map(NSStatusBar.system.removeStatusItem)
             cup = nil
             cupIsFull = nil
@@ -77,18 +69,17 @@ final class MenuBar: NSObject, NSPopoverDelegate {
             cup = new
             return new
         }()
-        if cupIsFull != model.awakeOn {
-            cupIsFull = model.awakeOn
-            item.button?.image = Icon.joined([Icon.cup(full: model.awakeOn)])
+        if cupIsFull != now.isFull {
+            cupIsFull = now.isFull
+            item.button?.image = Icon.joined([Icon.cup(full: now.isFull)])
         }
-        let tip = "Keep Mac awake: \(model.awakeDetail)"
-        if item.button?.toolTip != tip {
-            item.button?.toolTip = tip
-            item.button?.setAccessibilityLabel(tip)
+        if item.button?.toolTip != now.tip {
+            item.button?.toolTip = now.tip
+            item.button?.setAccessibilityLabel(now.tip)
         }
     }
 
-    @objc private func cupClicked() { model.setAwake(on: !model.awakeOn) }
+    @objc private func cupClicked() { model.awake.set(on: !model.awake.isOn) }
 
     @objc private func clicked(_ button: NSStatusBarButton) {
         if popover.isShown { return popover.performClose(nil) }

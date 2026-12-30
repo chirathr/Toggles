@@ -2,7 +2,7 @@
 // Run by Tests/pictures.sh. Nothing real is read or changed, because `Model.start()` is never called.
 import SwiftUI
 
-// MARK: Scenarios. The only part that knows how the model is filled
+// MARK: Scenarios. The only part that knows how the features are filled
 
 struct Scenario {
     let name: String
@@ -12,21 +12,21 @@ struct Scenario {
 let scenarios = [
     Scenario(name: "closed") { _ in },
     Scenario(name: "just-opened") {  // nothing is known yet, on a Mac without a battery or the fan helper
-        $0.readings = Readings()
-        $0.fanHelperInstalled = false
+        $0.readings.now = Readings()
+        $0.fans.helperInstalled = false
         $0.open = [.details, .apps]
     },
     Scenario(name: "details") { $0.open = [.details] },
     Scenario(name: "details-low-batteries") {
-        $0.readings = Readings(cpu: 97, watts: 104, fans: [0, 0], memoryUsed: 35.2, memoryTotal: 36, memoryCompressed: 11.6, swapUsed: 4.3, pressure: .critical,
+        $0.readings.now = Readings(cpu: 97, watts: 104, fans: [0, 0], memoryUsed: 35.2, memoryTotal: 36, memoryCompressed: 11.6, swapUsed: 4.3, pressure: .critical,
                                battery: MacBattery(percent: 14, minutesLeft: 47, health: 88, cycles: 412))
-        $0.accessories = [headphones(percent: 10), keyboard]
+        $0.devices.accessories = [headphones(percent: 10), keyboard]
         $0.open = [.details]
     },
     Scenario(name: "awake-off") { $0.open = [.awake] },
     Scenario(name: "awake-on-warning") {
         keepAwake($0, .twoHours, until: halfPastSix, active: .two)
-        $0.stayActiveFailed = true
+        $0.awake.stayActiveFailed = true
         $0.open = [.awake]
     },
     Scenario(name: "awake-forever-fans-cool") {
@@ -39,62 +39,62 @@ let scenarios = [
         $0.open = [.awake]
     },
     Scenario(name: "wheel-off-fans-starting") {
-        $0.wheelOn = false
-        $0.linesPerTick = 0
+        $0.wheel.isOn = false
+        $0.wheel.linesPerTick = 0
         fans($0, .starting)
         $0.open = [.wheel]
     },
     Scenario(name: "permissions-needed") {  // for the wheel, and for the thumb button while Devices is closed
-        $0.needsPermission = true
-        $0.accessories = [master]
-        $0.bluetoothMouse = .needsPermission
+        $0.wheel.needsPermission = true
+        $0.devices.accessories = [master]
+        $0.devices.bluetoothMouse = .needsPermission
         $0.open = [.wheel]
     },
     Scenario(name: "devices-empty") { $0.open = [.devices] },
     Scenario(name: "devices-receiver") {
-        $0.mice = receiver([.init(name: "MX Master 3S", percent: 60), .init(name: "LIFT VERTICAL ERGONOMIC MOUSE", percent: 15),
+        $0.devices.mice = receiver([.init(name: "MX Master 3S", percent: 60), .init(name: "LIFT VERTICAL ERGONOMIC MOUSE", percent: 15),
                             .init(name: "M650 L MOUSE", percent: 45, charging: true), .init(name: "MX Anywhere 3S", percent: 80, asleep: true)])
         $0.open = [.devices, .thumb]
     },
     Scenario(name: "devices-bluetooth-ready") {
-        $0.accessories = [earbuds, keyboard, master]
-        $0.bluetoothMouse = .ready
-        $0.headset = headset(charging: true, percent: nil, volume: 19)
+        $0.devices.accessories = [earbuds, keyboard, master]
+        $0.devices.bluetoothMouse = .ready
+        $0.devices.headset = headset(charging: true, percent: nil, volume: 19)
         $0.open = [.devices, .thumb]
     },
     Scenario(name: "devices-bluetooth-permission") {
-        $0.accessories = [master]
-        $0.bluetoothMouse = .needsPermission
-        $0.headset = headset(charging: false, percent: 50, volume: 30)
+        $0.devices.accessories = [master]
+        $0.devices.bluetoothMouse = .needsPermission
+        $0.devices.headset = headset(charging: false, percent: 50, volume: 30)
         $0.open = [.devices, .thumb]
     },
     Scenario(name: "devices-bluetooth-failed") {
-        $0.accessories = [headphones(percent: 10), master]
-        $0.bluetoothMouse = .failed
-        $0.headset = headset(charging: true, percent: 70, volume: 0)
+        $0.devices.accessories = [headphones(percent: 10), master]
+        $0.devices.bluetoothMouse = .failed
+        $0.devices.headset = headset(charging: true, percent: 70, volume: 0)
         $0.open = [.devices]
     },
     Scenario(name: "devices-bluetooth-off") {
-        $0.accessories = [master]
-        $0.bluetoothMouse = .off
-        $0.thumbOn = false
-        $0.headset = headset(charging: false, percent: nil, volume: nil)
+        $0.devices.accessories = [master]
+        $0.devices.bluetoothMouse = .off
+        $0.devices.thumbOn = false
+        $0.devices.headset = headset(charging: false, percent: nil, volume: nil)
         $0.open = [.devices, .thumb]
     },
     Scenario(name: "devices-bluetooth-none") {
-        $0.accessories = [master]
+        $0.devices.accessories = [master]
         $0.open = [.devices, .thumb]
     },
     Scenario(name: "devices-same-mouse-asleep") {  // it has moved from the receiver to Bluetooth, so it is listed once
-        $0.mice = receiver([.init(name: "MX Master 3S", percent: 60, asleep: true)])
-        $0.accessories = [master]
-        $0.bluetoothMouse = .ready
+        $0.devices.mice = receiver([.init(name: "MX Master 3S", percent: 60, asleep: true)])
+        $0.devices.accessories = [master]
+        $0.devices.bluetoothMouse = .ready
         $0.open = [.devices]
     },
     Scenario(name: "devices-same-mouse-connected") {
-        $0.mice = receiver([.init(name: "MX Master 3S", percent: 60)])
-        $0.accessories = [master]
-        $0.bluetoothMouse = .ready
+        $0.devices.mice = receiver([.init(name: "MX Master 3S", percent: 60)])
+        $0.devices.accessories = [master]
+        $0.devices.bluetoothMouse = .ready
         $0.open = [.devices]
     },
     Scenario(name: "apps") {
@@ -114,13 +114,13 @@ let scenarios = [
     },
     Scenario(name: "network-none") { $0.open = [.network] },
     Scenario(name: "settings") {
-        $0.startsAtLogin = true
-        $0.shown = [.cup, .battery, .memory]
+        $0.login.isOn = true
+        $0.readings.shown = [.cup, .battery, .memory]
         $0.open = [.settings]
     },
     Scenario(name: "settings-login-problem") {
-        $0.fanHelperInstalled = false
-        $0.loginProblem = "Couldn't change this. Use System Settings → General → Login Items."
+        $0.fans.helperInstalled = false
+        $0.login.problem = "Couldn't change this. Use System Settings → General → Login Items."
         $0.open = [.settings]
     },
 ]
@@ -128,30 +128,30 @@ let scenarios = [
 /// What every scenario starts from. Sets everything that the panel shows, so that nothing depends on this Mac or its settings.
 @MainActor func usualModel() -> Model {
     let model = Model()
-    model.readings = Readings(cpu: 52, watts: 8.4, fans: [2321, 2298], memoryUsed: 23.1, memoryTotal: 36, memoryCompressed: 2.1, swapUsed: 0.24, pressure: .normal,
+    model.readings.now = Readings(cpu: 52, watts: 8.4, fans: [2321, 2298], memoryUsed: 23.1, memoryTotal: 36, memoryCompressed: 2.1, swapUsed: 0.24, pressure: .normal,
                               battery: MacBattery(percent: 80, pluggedIn: true, health: 91, cycles: 203, chargerWatts: 90, chargerWattsNow: 8))
-    model.fanHelperInstalled = true
+    model.fans.helperInstalled = true
     fans(model, .automatic)
-    model.awakeTime = .forever
-    model.wheelOn = true
-    model.thumbOn = true
-    model.linesPerTick = 3
-    model.shown = Set(BarPart.allCases)
-    model.startsAtLogin = false
+    model.awake.time = .forever
+    model.wheel.isOn = true
+    model.devices.thumbOn = true
+    model.wheel.linesPerTick = 3
+    model.readings.shown = Set(BarPart.allCases)
+    model.login.isOn = false
     return model
 }
 
 @MainActor func fans(_ model: Model, _ state: FanLink.State) {
-    model.fanState = state
-    model.coolFans = state == .cool || state == .starting
+    model.fans.state = state
+    model.fans.isCool = state == .cool || state == .starting
 }
 
 /// Only what the panel shows. The Mac isn't really kept awake.
 @MainActor func keepAwake(_ model: Model, _ time: AwakeTime, until: Date?, active: StayActiveTime = .off) {
-    model.awakeOn = true
-    model.awakeTime = time
-    model.awakeUntil = until
-    model.stayActive = active
+    model.awake.isOn = true
+    model.awake.time = time
+    model.awake.until = until
+    model.awake.stayActive = active
 }
 
 /// In this Mac's own time zone, so that it always reads 18:30.
@@ -228,6 +228,8 @@ final class PictureWindow: NSWindow {
     override var backingScaleFactor: CGFloat { 2 }
 }
 
+/// A panel in a window that has its final size before the panel is put in. If it changes later, SwiftUI sometimes leaves a few rows
+/// where they were, and doesn't put that right by itself.
 @MainActor func window(_ model: Model, _ look: NSAppearance.Name) -> NSWindow {
     let window = PictureWindow(contentRect: NSRect(x: -5000, y: -5000, width: 290, height: 500), styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -236,10 +238,33 @@ final class PictureWindow: NSWindow {
     let panel = NSHostingView(rootView: Panel(model: model))
     window.contentView = panel  // its size is right only once it is in a window
     let size = panel.fittingSize, height = size.height.rounded(.up)
-    window.contentView = NSHostingView(rootView: Panel(model: model).frame(height: height, alignment: .top).background(Color(nsColor: .windowBackgroundColor)))
     window.setContentSize(NSSize(width: size.width, height: height))
+    window.contentView = NSHostingView(rootView: Panel(model: model).frame(height: height, alignment: .top).background(Color(nsColor: .windowBackgroundColor)))
     window.orderFrontRegardless()
     return window
+}
+
+/// Draws everything again in new windows, until each picture is the same twice in a row. Looking at the same window twice
+/// isn't enough, because rows that are in the wrong place stay there.
+@MainActor func steadyPictures(_ panels: [(name: String, model: Model, look: NSAppearance.Name)]) -> [(name: String, png: Data)] {
+    var last: [String: Data] = [:], steady: [String: Data] = [:]
+    for _ in 1...6 {
+        let windows = panels.filter { steady[$0.name] == nil }.map { ($0.name, window($0.model, $0.look)) }
+        if windows.isEmpty { break }
+        RunLoop.main.run(until: Date().addingTimeInterval(1))  // switches slide into place
+        for (name, window) in windows {
+            let new = picture(window).representation(using: .png, properties: [:])!
+            if last[name] == new { steady[name] = new } else if last[name] != nil { print("Drawn again, because two pictures differed: \(name)") }
+            last[name] = new
+            window.close()
+        }
+    }
+    let unsteady = panels.map(\.name).filter { steady[$0] == nil }
+    guard unsteady.isEmpty else {
+        print("FAILED: never the same twice in a row: \(unsteady.joined(separator: ", "))")
+        exit(1)
+    }
+    return panels.map { ($0.name, steady[$0.name]!) }
 }
 
 @MainActor func picture(_ window: NSWindow) -> NSBitmapImageRep {
@@ -300,19 +325,18 @@ let names: [String] = MainActor.assumeIsolated {
     defer { UserDefaults.standard.removePersistentDomain(forName: settingsName) }
 
     let looks: [(NSAppearance.Name, String)] = [(.aqua, "light"), (.darkAqua, "dark")]
-    var windows: [(name: String, window: NSWindow)] = [], names: [String] = []
-    func save(_ picture: NSBitmapImageRep, _ name: String) {
-        try! picture.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name))
+    var panels: [(name: String, model: Model, look: NSAppearance.Name)] = [], names: [String] = []
+    func save(_ png: Data, _ name: String) {
+        try! png.write(to: folder.appendingPathComponent(name))
         names.append(name)
     }
     for scenario in scenarios {
         let model = usualModel()
         scenario.fill(model)
-        for (look, word) in looks { windows.append(("\(scenario.name)-\(word).png", window(model, look))) }
+        for (look, word) in looks { panels.append(("\(scenario.name)-\(word).png", model, look)) }
     }
-    RunLoop.main.run(until: Date().addingTimeInterval(1))  // switches slide into place
-    for (name, window) in windows { save(picture(window), name) }
-    for (look, word) in looks { save(menuBarPicture(look), "menu-bar-\(word).png") }
+    for (name, png) in steadyPictures(panels) { save(png, name) }
+    for (look, word) in looks { save(menuBarPicture(look).representation(using: .png, properties: [:])!, "menu-bar-\(word).png") }
     return names
 }
 print("\(names.count) pictures in \(folder.path)")

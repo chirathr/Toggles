@@ -1,9 +1,18 @@
 import IOKit.hid
 
+@MainActor
+protocol ReceiverLink: AnyObject {
+    var onConnect: () -> Void { get set }
+    var onDisconnect: () -> Void { get set }
+    var onReport: ([UInt8]) -> Void { get set }
+    func start()
+    func send(_ bytes: [UInt8])
+}
+
 /// The control channel of a Logitech Bolt receiver. It carries no typing, movement or normal clicks,
 /// and macOS needs no permission for it.
 @MainActor
-final class Receiver {
+final class Receiver: ReceiverLink {
     var onConnect: () -> Void = {}
     var onDisconnect: () -> Void = {}
     var onReport: ([UInt8]) -> Void = { _ in }

@@ -185,12 +185,12 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Flip.swift` | Reverses one scroll event (tested) |
 | `Button.swift` | Thumb button messages (tested) |
 | `Mice.swift` | Names, batteries and connections of mice on the receiver (tested) |
-| `Accessories.swift` | Bluetooth devices and their batteries (tested) |
+| `Accessories.swift`, `AccessoryWatch.swift` | Bluetooth devices and their batteries (partly tested) |
 | `Awake.swift` | Keeps the Mac awake (tested) |
 | `Readings.swift` | What the sensors said, and how to show it (tested) |
 | `SensorMessage.swift`, `SensorChip.swift` | Talk to the sensor chip (tested) |
 | `FanLink.swift` | Holds the connection to the fan helper |
-| `Sensors.swift` | Reads temperature, power, fans, memory and batteries |
+| `Sensors.swift` | Reads temperature, power, fans, memory and the Mac's battery |
 | `Wheel.swift` | Gets scroll events from macOS. The only part that uses the permission |
 | `Receiver.swift` | Talks to the USB receiver |
 | `BluetoothMouse.swift` | Talks to an MX Master over Bluetooth |
@@ -203,14 +203,21 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Settings.swift` | Everything that is remembered (tested) |
 | `Visibility.swift` | What can be seen, so that nothing else has to work (tested) |
 | `Permission.swift` | Checks and asks for the two permissions, and says when one is given (tested) |
-| `Model.swift` | Connects the parts |
+| `Feature.swift` | What every feature is told: the app starts, something else can be seen, a second has passed, the Mac woke, the app quits |
+| `WheelFeature.swift`, `AwakeFeature.swift`, `FanFeature.swift`, `ReadingsFeature.swift`, `LoginFeature.swift`, `DeviceCenter.swift` | One feature each: its state, its settings, and when it works (tested) |
+| `Model.swift` | Creates the features, and tells all of them what happens (tested) |
+| `Timers.swift` | Starts timers, or lets tests do without waiting |
+| `BarContent.swift`, `Watcher.swift` | What the menu bar shows, and updating it only when that changes (tested) |
 | `MenuBar.swift`, `Icon.swift` | The menu bar items and their pictures |
-| `Panel.swift`, `PanelLists.swift`, `main.swift` | The panel, and starting up |
+| `Panel.swift`, `PanelRows.swift`, `PanelLists.swift` | The panel: its order, the rows at the top, and what the sections show |
+| `PanelPieces.swift` | The pieces that they are built from, such as a row, a switch and a warning |
+| `main.swift` | Starting up |
 
 `Activity` holds the helper for Top apps: `UsageCounter.swift` adds up what each app uses (tested), and `main.swift` runs it.
 `Fans/Helper` holds the fan helper: `FanControl.swift` decides (tested), `FanWriter.swift` writes (tested), and `main.swift` runs
 it. `Fans/Setup` installs and removes it (tested, except as an administrator).
 `Icon/make.swift` draws the app icon, `Icon/Toggles.icns`.
 
-`build.sh` runs the tests in `Tests`. `Tests/pictures.sh <folder>` is separate, because it needs a screen: it draws the panel
-with made-up data, and with `--compare <reference folder> <folder>` it names each picture that differs from an earlier run.
+`build.sh` runs the tests in `Tests`. Three of them, `Hidden`, `Features` and `MenuBar`, run the real features with the pretend hardware in
+`Fakes.swift`. `Tests/pictures.sh <folder>` is separate, because it needs a screen: it draws the panel with made-up data until each
+picture is the same twice in a row, and with `--compare <reference folder> <folder>` it names each picture that differs from an earlier run.

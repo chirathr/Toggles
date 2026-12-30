@@ -15,8 +15,6 @@ for screenOn in [true, false] {
         check(now.showsPanel == seen && now.showsMenuBar == screenOn, "\(name): \(seen ? "both" : screenOn ? "only the menu bar" : "nothing")")
         check(all.allSatisfy { now.shows($0) == seen }, "\(name): open parts are \(seen ? "" : "not ")seen")
         check(all.allSatisfy { !Visibility(panelOpen: panelOpen, screenOn: screenOn).shows($0) }, "\(name): closed parts never are")
-        check(now.readingPause(numbersInMenuBar: true) == (seen ? 1 : screenOn ? 10 : nil), "\(name): readings with numbers in the menu bar")
-        check(now.readingPause(numbersInMenuBar: false) == (seen ? 1 : nil), "\(name): readings without them")
     }
 }
 
@@ -26,6 +24,9 @@ for part in all.subtracting([.thumb]) {
 }
 check(!Visibility(panelOpen: true, open: [.thumb, .apps]).shows(.thumb), "the thumb button can't be seen with Devices closed")
 check(Visibility(panelOpen: true, open: [.thumb, .devices]).shows(.thumb), "but can with it open")
+
+check(Visibility(panelOpen: true).justOpened(since: start) && !Visibility(panelOpen: true, open: [.apps]).justOpened(since: Visibility(panelOpen: true)) && !start.justOpened(since: Visibility(panelOpen: true)),
+      "the panel opens once")
 
 check(Set(all.filter(\.isSection)) == [.devices, .apps, .network, .settings], "sections, of which one is open at a time")
 check(Visibility(open: [.apps]) != Visibility(open: [.network]) && Visibility(screenOn: false) != start, "every change is noticed")

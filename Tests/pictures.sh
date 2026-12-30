@@ -18,7 +18,7 @@ find Sources -name '*.swift' ! -name main.swift -exec cp {} "$work" \;
 perl -pi -e 's/\bprivate\(set\) //g' "$work"/*.swift
 mkdir "$work/pictures"
 cp Tests/Panel/main.swift "$work/pictures"
-xcrun swiftc -warnings-as-errors -target "$(uname -m)-apple-macos15.0" "$work"/*.swift "$work/pictures/main.swift" -o "$work/toggles-pictures"
+xcrun swiftc -enable-upcoming-feature IsolatedDefaultValues -warnings-as-errors -target "$(uname -m)-apple-macos15.0" "$work"/*.swift "$work/pictures/main.swift" -o "$work/toggles-pictures"
 
 # The same language, clock and accent colour on every Mac.
 "$work/toggles-pictures" "$folder" "$reference" -AppleLanguages '(en)' -AppleLocale en_GB -AppleICUForce24HourTime 1 -AppleAccentColor 4

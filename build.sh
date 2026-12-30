@@ -8,16 +8,19 @@ bin=$app/Contents/MacOS/Toggles
 mkdir -p "${bin:h}"
 fail() { print -u2 "REFUSED: $1"; rm -rf "$app"; exit 1 }
 
+# For the app and its tests. The last part lets default values of parameters use the main thread, as Swift 6 always does.
+swift=(xcrun swiftc -O -warnings-as-errors -enable-upcoming-feature IsolatedDefaultValues)
+
 print "Testing..."
 pids=()
 run_tests() {  # name, then the files it tests
-    { xcrun swiftc -O -warnings-as-errors "${@:2}" "Tests/$1/main.swift" -o "build/$1-tests" && "build/$1-tests" } > "build/$1.log" 2>&1 &
+    { $swift "${@:2}" "Tests/$1/main.swift" -o "build/$1-tests" && "build/$1-tests" } > "build/$1.log" 2>&1 &
     pids+=($!)
 }
 for part in Flip Button Mice Awake Accessories Headset; do run_tests $part "Sources/$part.swift"; done
 run_tests Usage Sources/AppUsage.swift Activity/UsageCounter.swift
 run_tests Network Sources/NetworkReadings.swift
-run_tests StayActive Sources/{StayActive,Permission}.swift
+run_tests StayActive Sources/{StayActive,Permission,Timers}.swift
 run_tests Settings Sources/{Settings,Awake}.swift
 run_tests Visibility Sources/Visibility.swift
 run_tests Permission Sources/Permission.swift
@@ -25,13 +28,17 @@ run_tests Outbox Sources/{Outbox,Button}.swift
 run_tests Readings Sources/{Readings,SensorMessage}.swift
 run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift
 run_tests Setup Fans/Setup/Steps.swift
+# The real features, with pretend hardware.
+features=(Sources/*.swift)
+features=(${features:#Sources/main.swift} Tests/Fakes.swift)
+for part in Hidden Features MenuBar; do run_tests $part $features; done
 ok=1
 for pid in $pids; do wait $pid || ok=0; done
 cat build/*.log
 (( ok )) || fail "tests failed"
 
 print "Building..."
-xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Sources/*.swift -o "$bin"
+$swift -target "$(uname -m)-apple-macos15.0" Sources/*.swift -o "$bin"
 cp Info.plist "$app/Contents/Info.plist"
 mkdir "$app/Contents/Resources"
 cp Icon/Toggles.icns "$app/Contents/Resources/"

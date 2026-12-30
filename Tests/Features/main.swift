@@ -1,0 +1,194 @@
+// Checks how each feature starts and stops, what is remembered, and what happens when something fails. With pretend hardware.
+import AppKit
+import Synchronization
+
+MainActor.assumeIsolated {
+    let store = FakeStore()
+    defer { store.remove() }
+
+    // MARK: Wheel
+    do {
+        let mac = FakeMac(store.settings), wheel = mac.model.wheel
+        check(mac.wheel.works && wheel.isOn && !wheel.needsPermission && mac.time.wheel.running.isEmpty, "the wheel starts on, and then needs no timer")
+        mac.wheel.works = false
+        Wheel.onPause()
+        check(mac.wheel.works, "it goes on after macOS has paused it")
+        wheel.setLinesPerTick(5)
+        check(Wheel.linesPerTick.load(ordering: .relaxed) == 5, "a new tick size counts at once")
+        wheel.set(on: false)
+        let tries = mac.wheel.tries
+        Wheel.onPause()
+        mac.model.panelOpened()
+        check(!mac.wheel.works && mac.wheel.tries == tries, "turned off, it stays off")
+
+        Wheel.linesPerTick.store(3, ordering: .relaxed)
+        let next = FakeMac(store.settings)
+        check(next.wheel.tries == 0 && !next.model.wheel.isOn && Wheel.linesPerTick.load(ordering: .relaxed) == 5, "both are remembered")
+        next.model.wheel.set(on: true)
+        check(next.wheel.works && store.settings.wheelOn, "it can be turned on again")
+    }
+    do {
+        let mac = FakeMac(store.settings, allowed: false), wheel = mac.model.wheel
+        check(wheel.needsPermission && mac.time.wheel.pauses == [10], "without the permission, it tries every 10 seconds")
+        mac.time.wheel.pass()
+        check(mac.wheel.tries == 2 && mac.time.wheel.pauses == [10], "with one timer")
+        mac.accessibility.given = true
+        mac.time.wheel.pass()
+        check(mac.wheel.works && !wheel.needsPermission && mac.time.wheel.running.isEmpty, "until it works")
+    }
+    do {
+        let mac = FakeMac(store.settings, allowed: false)
+        mac.model.wheel.openPrivacySettings()
+        check(mac.accessibility.requests == 1, "the button opens System Settings")
+        mac.accessibility.given = true
+        mac.model.panelOpened()
+        check(mac.wheel.works, "opening the panel also finds out")
+        mac.accessibility.given = false
+        mac.model.wheel.set(on: false)
+        mac.model.wheel.set(on: true)
+        mac.model.wheel.set(on: false)
+        check(mac.time.wheel.running.isEmpty && !mac.model.wheel.needsPermission, "turned off while waiting, it stops trying")
+    }
+
+    // MARK: The permission reaches both features, whichever finds out
+    for wheelFirst in [true, false] {
+        let mac = FakeMac(store.settings, allowed: false), wheel = mac.model.wheel, awake = mac.model.awake
+        wheel.set(on: true)
+        awake.setStayActive(.two)
+        check(wheel.needsPermission && awake.stayActiveFailed && awake.isOn, "both features wait for the permission")
+        mac.accessibility.given = true
+        check(wheel.needsPermission && awake.stayActiveFailed, "nobody has noticed yet")
+        if wheelFirst { mac.time.wheel.pass() } else { awake.setStayActive(.one) }
+        check(!wheel.needsPermission && mac.wheel.works && mac.time.wheel.running.isEmpty, "\(wheelFirst ? "the wheel" : "stay active") finds out: the wheel works")
+        check(!awake.stayActiveFailed && mac.time.pointer.running.count == 1, "\(wheelFirst ? "the wheel" : "stay active") finds out: the other warning is gone too")
+        awake.set(on: false)
+    }
+
+    // MARK: Keep awake
+    do {
+        let mac = FakeMac(store.settings), awake = mac.model.awake
+        check(!awake.isOn && awake.stayActive == .off && awake.detail == "Off", "keep awake starts off")
+        awake.setStayActive(.four)
+        check(awake.isOn && mac.time.pointer.running.count == 1 && mac.time.awake.running.isEmpty, "stay active turns it on, without an end")
+        awake.set(on: false)
+        check(mac.time.pointer.running.isEmpty && awake.stayActive == .four, "and rests while it is off")
+        awake.setTime(.halfHour)
+        awake.set(on: true)
+        check(awake.until == mac.clock.addingTimeInterval(1800) && mac.time.awake.running.map(\.fireDate) == [awake.until], "a timer ends it")
+        mac.time.awake.pass()
+        check(awake.isOn, "but not too early")
+        mac.clock += 1801
+        mac.time.awake.pass()
+        check(!awake.isOn && mac.time.awake.running.isEmpty && mac.time.pointer.running.isEmpty, "only when it is time")
+        awake.set(on: true)
+        mac.clock += 1801
+        mac.wake()
+        check(!awake.isOn, "also if that was while the Mac slept")
+
+        mac.idle = 900
+        awake.set(on: true)
+        mac.accessibility.given = false  // so the pointer isn't really moved
+        mac.time.pointer.pass()
+        check(awake.stayActiveFailed && mac.time.pointer.running.count == 1, "a move that fails is shown, and tried again later")
+
+        let next = FakeMac(store.settings)
+        check(!next.model.awake.isOn && next.model.awake.stayActive == .off && next.time.pointer.running.isEmpty && next.model.awake.time == .halfHour,
+              "both are off after starting again, and only how long is remembered")
+        awake.set(on: false)
+    }
+
+    // MARK: Fans
+    do {
+        let mac = FakeMac(store.settings), fans = mac.model.fans
+        check(!fans.isCool && mac.fans.state == .automatic, "the fans start on Auto")
+        fans.set(cool: true)
+        mac.fans.state = .cool
+        check(fans.isCool && fans.state == .cool, "and can be on Cool")
+        mac.fans.state = .failed
+        check(!fans.isCool && fans.state == .failed && store.settings.coolFans, "if that fails, they are on Auto, but the choice is kept")
+
+        let next = FakeMac(store.settings)
+        check(next.model.fans.isCool && next.fans.state == .starting, "so the next start tries Cool again")
+        next.fans.isInstalled = false
+        check(next.model.fans.isCool && next.model.fans.helperInstalled, "a helper that disappears isn't noticed while hidden")
+        next.model.panelOpened()
+        check(!next.model.fans.isCool && !next.model.fans.helperInstalled && next.fans.state == .automatic && !store.settings.coolFans, "but as soon as the panel is open")
+        next.fans.isInstalled = true
+        next.time.second.pass()
+        next.model.fans.set(cool: true)
+        check(next.model.fans.helperInstalled && next.model.fans.isCool, "a new helper is noticed within a second")
+        next.fans.isInstalled = false
+        next.time.second.pass()
+        check(!next.model.fans.isCool && !store.settings.coolFans, "and so is its removal")
+        store.settings.coolFans = true
+        let without = FakeMac(store.settings) { $0.fans.isInstalled = false }
+        check(!without.model.fans.isCool && without.fans.state == .automatic && !store.settings.coolFans, "starting without the helper turns Cool off")
+    }
+
+    // MARK: Devices
+    do {
+        let mac = FakeMac(store.settings), devices = mac.model.devices
+        check(mac.receiver.starts == 1 && mac.bluetooth.starts == 1 && mac.bluetooth.uses == [true], "the receiver and Bluetooth start, for the thumb button")
+        mac.receiver.connectMaster()
+        check(devices.receiverMice.map(\.name) == ["MX Master 3S"] && mac.receiver.buttonIsOurs == true, "an MX Master gets its thumb button")
+        mac.receiver.sent = []
+        mac.wake()
+        check(mac.receiver.sent.contains { $0[3] == 0x0B }, "it is set up again after the Mac has slept")
+        mac.quit()
+        check(mac.receiver.buttonIsOurs == false, "quitting gives the button back")
+        devices.setThumb(on: false)
+        mac.receiver.sent = []
+        mac.quit()
+        check(mac.receiver.sent.isEmpty && mac.bluetooth.uses.last == false, "nothing to give back once it is off")
+        mac.receiver.onDisconnect()
+        check(devices.receiverMice.allSatisfy { !$0.connected }, "a receiver that is unplugged takes its mice along")
+
+        let next = FakeMac(store.settings)
+        next.receiver.connectMaster()
+        check(!next.model.devices.thumbOn && next.bluetooth.uses == [false] && next.receiver.buttonIsOurs == nil, "off is remembered, and the mouse is left alone")
+        next.model.devices.setThumb(on: true)
+        check(store.settings.thumbOn && next.receiver.sent.contains { $0[3] == 0x0B }, "until it is on again")
+    }
+    do {
+        let mac = FakeMac(store.settings), devices = mac.model.devices
+        mac.bluetooth.state = .needsPermission
+        devices.allowBluetoothMouse()
+        check(devices.bluetoothMouse == .needsPermission && mac.inputMonitoring.requests == 1, "over Bluetooth, the thumb button asks for its own permission")
+        let uses = mac.bluetooth.uses.count
+        mac.inputMonitoring.permission.granted()
+        check(mac.bluetooth.uses.count == uses + 1, "and starts once it is given")
+        mac.model.panelOpened()
+        check(mac.bluetooth.uses.count == uses + 2, "or when the panel opens")
+        mac.bluetooth.state = .ready
+        check(mac.bluetooth.sent.count == 2, "then the mouse is set up")
+
+        mac.accessories.list = [Accessory(id: 1, name: "Keyboard", percent: 5, charging: false, detail: nil, symbol: "keyboard")]
+        mac.accessories.changed!()
+        check(devices.accessories == mac.accessories.list, "a new accessory is listed")
+        var headset = Headset()
+        _ = headset.handle([0x04, 0xFF, 11, 0, 0x96, 0xC3, 0x14, 0x04, 0x10, 2, 0, 0, 70, 0])
+        mac.headset.onChange(headset)
+        check(devices.headset?.percent == 70, "and so is the headset")
+        mac.headset.onChange(nil)
+        check(devices.headset == nil, "until it has gone")
+    }
+
+    // MARK: Menu bar and login
+    do {
+        let mac = FakeMac(store.settings)
+        mac.model.readings.set(.power, shown: false)
+        mac.model.login.set(on: true)
+        check(mac.model.login.isOn && mac.login.status == .enabled, "start at login turns on")
+        mac.login.status = .notRegistered
+        check(mac.model.login.isOn, "a change elsewhere isn't noticed while hidden")
+        mac.model.panelOpened()
+        check(!mac.model.login.isOn, "but when the panel opens")
+        mac.login.refuses = true
+        mac.model.login.set(on: true)
+        check(!mac.model.login.isOn && mac.model.login.problem != nil, "if macOS refuses, it says so")
+        check(FakeMac(store.settings).model.readings.shown == Set(BarPart.allCases).subtracting([.power]), "what is in the menu bar is remembered")
+        let on = FakeMac(store.settings) { $0.login.status = .enabled }
+        check(on.model.login.isOn, "and macOS remembers start at login")
+    }
+}
+finish()

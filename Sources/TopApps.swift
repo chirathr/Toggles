@@ -1,44 +1,58 @@
 import AppKit
+import Observation
 import XPC
 
 /// The apps using the most CPU and memory, from the activity helper. Runs only while its section is open.
-@MainActor
-final class TopApps: ObservableObject {
+@MainActor @Observable
+final class TopApps: Feature {
     enum Quitting: Equatable { case asked, refused, confirming }
 
     /// Nil until the first real look.
-    @Published private(set) var shown: [AppUsage]?
-    @Published private(set) var quitting: [String: Quitting] = [:]
-    @Published private(set) var failed = false
-    @Published var byMemory = false { didSet { arrange() } }
-    @Published var showsTen = false { didSet { arrange() } }
+    private(set) var shown: [AppUsage]?
+    private(set) var quitting: [String: Quitting] = [:]
+    private(set) var failed = false
+    var byMemory = false { didSet { arrange() } }
+    var showsTen = false { didSet { arrange() } }
     /// While the pointer is over the list, rows stay where they are, so that a click can't land on the wrong app.
-    var isPointedAt = false { didSet { if !isPointedAt, oldValue { arrange() } } }
+    @ObservationIgnored var isPointedAt = false { didSet { if !isPointedAt, oldValue { arrange() } } }
     private(set) var apps: [AppUsage] = []
 
+    private let service: String
+    private let timers: Timers
     private var connection: xpc_connection_t?
     private var timer: Timer?
     private var looks = 0
     private var askedAt: [String: Date] = [:]
-    private var icons: [String: NSImage] = [:]
+    @ObservationIgnored private var icons: [String: NSImage] = [:]  // filled in while the list is being drawn
+
+    init(service: String = "local.toggles.activity", timers: Timers = Timers()) {
+        self.service = service
+        self.timers = timers
+    }
+
+    func visibilityChanged(from old: Visibility, to now: Visibility) {
+        if now.shows(.apps) { connect() } else { disconnect() }
+    }
 
     private func arrange(keepingOrder: Bool = false) {
         guard looks > 1 else { return }
+        let new: [AppUsage]
         if keepingOrder, let shown {
-            self.shown = shown.compactMap { old in apps.first { $0.path == old.path } }
+            new = shown.compactMap { old in apps.first { $0.path == old.path } }
         } else {
-            shown = Array(apps.sorted { byMemory ? ($0.memory, $1.path) > ($1.memory, $0.path) : ($0.cpu, $0.memory) > ($1.cpu, $1.memory) }.prefix(showsTen ? 10 : 5))
+            new = Array(apps.sorted { byMemory ? ($0.memory, $1.path) > ($1.memory, $0.path) : ($0.cpu, $0.memory) > ($1.cpu, $1.memory) }.prefix(showsTen ? 10 : 5))
         }
+        if new != shown { shown = new }
     }
 
-    func start() {
+    private func connect() {
         guard connection == nil else { return }
         failed = false
-        let new = xpc_connection_create("local.toggles.activity", nil)
+        let new = xpc_connection_create(service, nil)
         let id = ObjectIdentifier(new)
         xpc_connection_set_target_queue(new, .main)
         xpc_connection_set_event_handler(new) { [weak self] _ in
-            MainActor.assumeIsolated { if let self, self.connection.map(ObjectIdentifier.init) == id { self.stop(); self.failed = true } }
+            MainActor.assumeIsolated { if let self, self.connection.map(ObjectIdentifier.init) == id { self.disconnect(); self.failed = true } }
         }
         xpc_connection_resume(new)
         connection = new
@@ -48,7 +62,8 @@ final class TopApps: ObservableObject {
     }
 
     /// Closing the connection also ends the helper.
-    func stop() {
+    private func disconnect() {
+        guard connection != nil else { return }
         timer?.invalidate()
         timer = nil
         connection.map(xpc_connection_cancel)
@@ -85,15 +100,10 @@ final class TopApps: ObservableObject {
     }
 
     private func schedule(after seconds: Double) {
-        let next = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.refresh()
-                self?.schedule(after: 2)
-            }
+        timer = timers.once(after: seconds, tolerance: 0.2) { [weak self] in
+            self?.refresh()
+            self?.schedule(after: 2)
         }
-        next.tolerance = 0.2
-        RunLoop.main.add(next, forMode: .common)
-        timer = next
     }
 
     private func send(quit path: String, force: Bool) {

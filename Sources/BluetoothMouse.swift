@@ -2,12 +2,22 @@ import Foundation
 import IOKit.hid
 import os
 
+@MainActor
+protocol BluetoothMouseLink: AnyObject {
+    var state: BluetoothMouse.State { get }
+    var onChange: (BluetoothMouse.State) -> Void { get set }
+    var onReport: ([UInt8]) -> Void { get set }
+    func start()
+    func use(_ on: Bool)
+    func send(_ bytes: [UInt8])
+}
+
 /// The control channel of an MX Master that is connected by Bluetooth, for its thumb button.
 ///
 /// There, the channel is part of the same device as movement and clicks, so macOS wants the Input Monitoring permission.
 /// Only the control messages are asked for. Movement and clicks never reach this app, and don't wake it either.
 @MainActor
-final class BluetoothMouse {
+final class BluetoothMouse: BluetoothMouseLink {
     enum State { case none, off, needsPermission, ready, failed }
 
     /// How a mouse is addressed when there is no receiver in between.
@@ -18,6 +28,7 @@ final class BluetoothMouse {
     var onChange: (State) -> Void = { _ in }
     var onReport: ([UInt8]) -> Void = { _ in }
 
+    private let permission: Permission
     private let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
     private var device: IOHIDDevice?
     private var queue: IOHIDQueue?
@@ -25,6 +36,8 @@ final class BluetoothMouse {
     private var outbox = Outbox()
     private var answerTimer: Timer?
     private let log = Logger(subsystem: "local.toggles", category: "bluetooth mouse")
+
+    init(permission: Permission = .inputMonitoring) { self.permission = permission }
 
     /// Watches for the mouse, which needs no permission. Must stay alive afterwards: the callbacks, which run on the main
     /// thread, point to it.
@@ -98,7 +111,7 @@ final class BluetoothMouse {
 
     private func open(_ device: IOHIDDevice) {
         guard queue == nil else { return }
-        guard Permission.inputMonitoring.isGiven else { state = .needsPermission; return }
+        guard permission.isGiven else { state = .needsPermission; return }
         let result = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
         guard result == kIOReturnSuccess else { return failed("couldn't open: \(String(UInt32(bitPattern: result), radix: 16))") }
 

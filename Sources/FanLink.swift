@@ -1,14 +1,22 @@
 import Foundation
 import XPC
 
+@MainActor
+protocol FanSwitch: AnyObject {
+    var isInstalled: Bool { get }
+    var onChange: (FanLink.State) -> Void { get set }
+    func start()
+    func stop()
+}
+
 /// Holds a connection to the fan helper, which keeps the fans in Cool mode for as long as it is open.
 /// If Toggles quits or crashes, macOS closes it, and the helper gives the fans back.
 @MainActor
-final class FanLink {
+final class FanLink: FanSwitch {
     enum State: Equatable { case automatic, starting, cool, failed }
 
     /// Where Fan Helper Setup puts the helper. Toggles can't read it, only see that it is there.
-    static var isInstalled: Bool { access("/Library/PrivilegedHelperTools/local.toggles.fans", F_OK) == 0 || errno != ENOENT }
+    var isInstalled: Bool { access("/Library/PrivilegedHelperTools/local.toggles.fans", F_OK) == 0 || errno != ENOENT }
 
     private(set) var state = State.automatic { didSet { if state != oldValue { onChange(state) } } }
     var onChange: (State) -> Void = { _ in }
@@ -16,7 +24,7 @@ final class FanLink {
     private var retries = 0
 
     func start() {
-        guard connection == nil, Self.isInstalled else { return }
+        guard connection == nil, isInstalled else { return }
         retries = 1
         connect()
     }

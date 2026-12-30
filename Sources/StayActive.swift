@@ -25,16 +25,25 @@ final class StayActive {
     /// Called with whether the last attempt worked.
     var onResult: (Bool) -> Void = { _ in }
 
+    private let permission: Permission
+    private let idle: () -> Double
+    private let timers: Timers
     private let log = Logger(subsystem: "local.toggles", category: "stay active")
     private var time = StayActiveTime.off
     private var timer: Timer?
+
+    init(permission: Permission = .accessibility, idle: @escaping () -> Double = StayActive.secondsUntouched, timers: Timers = Timers()) {
+        self.permission = permission
+        self.idle = idle
+        self.timers = timers
+    }
 
     func start(_ new: StayActiveTime) {
         stop()
         time = new
         guard new != .off else { return }
         let pause = new.pause()
-        wait(Self.remaining(of: pause, idle: Self.idle) ?? 1, of: pause)
+        wait(Self.remaining(of: pause, idle: idle()) ?? 1, of: pause)
     }
 
     func stop() {
@@ -45,21 +54,16 @@ final class StayActive {
     /// How much longer to wait, or nil if the Mac has been idle for the whole pause.
     nonisolated static func remaining(of pause: Double, idle: Double) -> Double? { idle >= pause - 1 ? nil : max(pause - idle, 1) }
 
-    private static var idle: Double { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
+    nonisolated static func secondsUntouched() -> Double { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
 
     private func wait(_ seconds: Double, of pause: Double) {
-        let next = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if let more = Self.remaining(of: pause, idle: Self.idle) { return self.wait(more, of: pause) }
-                if Permission.accessibility.isGiven { self.nudge() } else { self.onResult(false) }
-                let pause = self.time.pause()
-                self.wait(pause, of: pause)  // all of it, even if that didn't work
-            }
+        timer = timers.once(after: seconds, tolerance: 2) { [weak self] in
+            guard let self else { return }
+            if let more = Self.remaining(of: pause, idle: self.idle()) { return self.wait(more, of: pause) }
+            if self.permission.isGiven { self.nudge() } else { self.onResult(false) }
+            let pause = self.time.pause()
+            self.wait(pause, of: pause)  // all of it, even if that didn't work
         }
-        next.tolerance = 2
-        RunLoop.main.add(next, forMode: .common)
-        timer = next
     }
 
     private func nudge() {
@@ -67,9 +71,10 @@ final class StayActive {
         let there = CGPoint(x: here.x > 0 ? here.x - 1 : here.x + 1, y: here.y)
         for point in [there, here] { CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            let worked = Self.idle < 5
-            self?.log.notice("moved the pointer, and macOS \(worked ? "noticed" : "ignored it", privacy: .public)")
-            self?.onResult(worked)
+            guard let self else { return }
+            let worked = self.idle() < 5
+            self.log.notice("moved the pointer, and macOS \(worked ? "noticed" : "ignored it", privacy: .public)")
+            self.onResult(worked)
         }
     }
 }

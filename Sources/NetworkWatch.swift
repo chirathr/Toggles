@@ -1,25 +1,31 @@
 import AppKit
+import Observation
 import SystemConfiguration
 
 /// Reads the Mac's own network counters and address, once a second while its section is open. It sends nothing.
-@MainActor
-final class NetworkWatch: ObservableObject {
-    @Published private(set) var readings = NetworkReadings()
+@MainActor @Observable
+final class NetworkWatch: Feature {
+    private(set) var readings = NetworkReadings()
 
+    private let timers: Timers
     private var timer: Timer?
     private var kind: (name: String, label: String)?
     private var last: (counter: NetworkReadings.Counter, time: TimeInterval)?
 
-    func start() {
-        guard timer == nil else { return }
-        refresh()
-        let new = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
-        new.tolerance = 0.1
-        RunLoop.main.add(new, forMode: .common)
-        timer = new
+    init(timers: Timers = Timers()) { self.timers = timers }
+
+    func visibilityChanged(from old: Visibility, to now: Visibility) {
+        if now.shows(.network) { startReading() } else { stopReading() }
     }
 
-    func stop() {
+    private func startReading() {
+        guard timer == nil else { return }
+        refresh()
+        timer = timers.every(1, tolerance: 0.1) { [weak self] in self?.refresh() }
+    }
+
+    private func stopReading() {
+        guard timer != nil else { return }
         timer?.invalidate()
         timer = nil
         last = nil
