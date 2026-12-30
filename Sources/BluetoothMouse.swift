@@ -1,3 +1,4 @@
+import Foundation
 import IOKit.hid
 import os
 
@@ -21,6 +22,8 @@ final class BluetoothMouse {
     private var device: IOHIDDevice?
     private var queue: IOHIDQueue?
     private var wanted = false
+    private var outbox = Outbox()
+    private var answerTimer: Timer?
     private let log = Logger(subsystem: "local.toggles", category: "bluetooth mouse")
 
     /// Watches for the mouse, which needs no permission. Must stay alive afterwards: the callbacks, which run on the main
@@ -52,8 +55,34 @@ final class BluetoothMouse {
     func requestPermission() -> Bool { IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
 
     func send(_ bytes: [UInt8]) {
-        guard let device, queue != nil else { return }
-        IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, CFIndex(bytes[0]), bytes, bytes.count)
+        if queue != nil { perform(outbox.add(bytes)) }
+    }
+
+    private func perform(_ step: Outbox.Step) {
+        switch step {
+        case .nothing: break
+        case .send(let bytes):
+            guard let device else { return }
+            let result = IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, CFIndex(bytes[0]), bytes, bytes.count)
+            note("sent", bytes, result == kIOReturnSuccess ? "" : "error \(String(UInt32(bitPattern: result), radix: 16))")
+        case .gaveUp:
+            if let device { close(device) }
+            return failed("no answer")
+        }
+        // The timer runs only while an answer is expected.
+        answerTimer?.invalidate()
+        answerTimer = !outbox.isWaiting ? nil : Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.perform(self.outbox.timedOut())
+            }
+        }
+    }
+
+    /// Used only during setup, while an answer is expected, so normal button presses are not logged.
+    private func note(_ what: String, _ bytes: [UInt8], _ more: String = "") {
+        let start = bytes.prefix(8).map { String($0, radix: 16) }.joined(separator: " ")
+        log.notice("\(what, privacy: .public) \(start, privacy: .public) \(more, privacy: .public)")
     }
 
     private func connected(_ new: IOHIDDevice) {
@@ -79,8 +108,8 @@ final class BluetoothMouse {
         // The one element that holds a whole control message, coming in.
         let elements = IOHIDDeviceCopyMatchingElements(device, [kIOHIDElementUsagePageKey: 0xFF43] as CFDictionary, 0) as? [IOHIDElement] ?? []
         guard let messages = elements.first(where: { IOHIDElementGetType($0).rawValue <= kIOHIDElementTypeInput_ScanCodes.rawValue && IOHIDElementGetReportCount($0) == 19 }),
-              let queue = IOHIDQueueCreate(kCFAllocatorDefault, device, 16, 0) else {
-            close(device)
+              let queue = IOHIDQueueCreate(kCFAllocatorDefault, device, 16, IOOptionBits(kIOHIDQueueOptionsTypeEnqueueAll)) else {
+            IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
             return failed("no control channel among \(elements.count) elements")
         }
         IOHIDQueueAddElement(queue, messages)
@@ -102,11 +131,18 @@ final class BluetoothMouse {
             // Put back the start, which macOS leaves out. Some mice call themselves 0 here.
             var report = [0x11] + UnsafeBufferPointer(start: IOHIDValueGetBytePtr(value), count: length)
             report[1] = Self.slot
+            if outbox.isWaiting {
+                note("heard", report)
+                perform(outbox.heard(report))
+            }
             onReport(report)
         }
     }
 
     private func close(_ device: IOHIDDevice) {
+        outbox = Outbox()
+        answerTimer?.invalidate()
+        answerTimer = nil
         guard let queue else { return }
         IOHIDQueueStop(queue)
         IOHIDQueueUnscheduleFromRunLoop(queue, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)

@@ -155,6 +155,7 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Wheel.swift` | Gets scroll events from macOS. The only part that uses the permission |
 | `Receiver.swift` | Talks to the USB receiver |
 | `BluetoothMouse.swift` | Talks to an MX Master over Bluetooth |
+| `Outbox.swift` | Sends messages over Bluetooth one at a time, and again if needed (tested) |
 | `Model.swift` | Settings, and connecting the parts |
 | `MenuBar.swift`, `Icon.swift` | The menu bar items and their pictures |
 | `Panel.swift`, `main.swift` | The panel, and starting up |

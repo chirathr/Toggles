@@ -156,7 +156,8 @@ final class Model: ObservableObject {
         updated.handle(report).forEach(receiver.send)
         if updated != mice { mice = updated }  // redraw only when something changed
         updateButton()
-        handleButton(report)
+        // The receiver calls itself the same as a mouse on Bluetooth, so leave out what it says itself.
+        if report.count > 1, Mice.slots.contains(report[1]) { handleButton(report) }
     }
 
     private func handleButton(_ report: [UInt8]) {

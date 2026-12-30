@@ -15,6 +15,7 @@ run_tests() {  # name, then the files it tests
     pids+=($!)
 }
 for part in Flip Button Mice Awake Accessories; do run_tests $part "Sources/$part.swift"; done
+run_tests Outbox Sources/{Outbox,Button}.swift
 run_tests Readings Sources/{Readings,SensorMessage}.swift
 run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift
 run_tests Setup Fans/Setup/Steps.swift
