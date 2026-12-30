@@ -12,6 +12,15 @@ struct Panel: View {
             readings
             Divider()
 
+            row("fan.fill", "Fans", fanDetail) {
+                Picker("Fans", selection: Binding(get: { model.coolFans }, set: { model.setFans(cool: $0) })) {
+                    Text("Auto").tag(false)
+                    Text("Cool").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            }
+            Divider()
+
             heading("Mice")
             if model.mice.known.isEmpty {
                 indented { Text("No mouse found on a Logitech Bolt receiver. Move the mouse to wake it.").detail() }
@@ -105,6 +114,16 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 6) {
             warning("Needs permission. Add Toggles under System & App Protection Override.")
             indented { Button("Open Privacy & Security") { model.openPrivacySettings() }.controlSize(.small) }
+        }
+    }
+
+    private var fanDetail: String {
+        switch model.fanState {
+        case .automatic: "Controlled by macOS"
+        case .starting: "Taking over from macOS…"
+        case .cool: "Running early to stay cool"
+        case .failed: "Didn't work, so on Auto"
+        case .missing: "Run Fans/install.sh first"
         }
     }
 

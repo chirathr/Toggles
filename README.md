@@ -11,6 +11,7 @@ A small menu bar app with a few switches for macOS, mostly for Logitech mice. No
 
 - **Shows the Mac's battery, hottest CPU core and power use** in the menu bar, each of which can be hidden
 - **Shows fans, memory and battery health** in the panel
+- **Keeps the Mac cooler** under heavy work by running the fans earlier, with an optional helper
 
 ## Install
 
@@ -64,21 +65,54 @@ This stops the screen turning off and the Mac sleeping when idle.
 - **Charger** in the panel is what it is giving now, out of the most it can give.
 - **One item.** The battery, readings and cup share one menu bar item, because macOS puts wide gaps between separate ones.
   If only the cup is left, or nothing, a switches icon appears so that the panel can still be opened.
-- **CPU temperature** is the hottest of the efficiency and performance cores. The sensor names in `Sensors.swift` are for
+- **CPU temperature** is the hottest of the efficiency and performance cores. The sensor names in `SensorChip.swift` are for
   an M3 Pro and aren't documented by Apple. Other chips may show "–" until theirs are added.
 - **Memory** is the same sum as Memory Used in Activity Monitor.
 - **Battery health** can differ by a percent or two from System Settings, which uses its own calculation.
-- **Fans** shows the fastest one, and only shows it. Controlling them would need a helper with administrator access.
+- **Fans** shows the fastest one.
+
+## Fans
+
+**Auto** leaves the fans to macOS. **Cool** runs them earlier and faster, for long, heavy work such as local LLMs. It
+follows the hottest CPU or GPU core:
+
+| Hottest core | Fan speed |
+|---|---|
+| Up to 55° | The lowest |
+| 65° | 35% of the way up |
+| 75° | 70% of the way up |
+| 85° and over | The highest |
+
+The fans speed up within seconds and slow down over a few minutes. At 90° they go straight to full.
+
+macOS lets only administrators set the fans, so this needs a small helper:
+
+    Fans/install.sh            # asks for your password
+    Fans/install.sh --remove   # gives the fans back to macOS and removes it
+
+It only needs installing again when the code in `Fans`, `SensorChip.swift` or `SensorMessage.swift` changes.
+
+How it is kept safe:
+
+- **It takes no instructions.** While Toggles holds a connection open, the fans are on Cool. Otherwise macOS has them.
+  Any program on this Mac could open one, but Cool or Auto is all it could choose.
+- **It can write only three settings**: the fan lock, manual or automatic, and a speed between the fan's own limits.
+- **It gives the fans back** when Toggles quits or crashes, the Mac sleeps, the sensors stop answering or anything else
+  takes over the fans. If the helper itself is cut short, macOS restarts it, and that is the first thing it does.
+- **It is boxed in**: no network, no writing files, no starting programs, and no reading home folders.
+- **It runs only while it is needed**, and its files belong to the administrator.
+
+Don't use another fan control app at the same time.
 
 ## Security
 
 The permission is broad, and macOS has no narrower one for changing scroll events. So the app is limited in other ways:
 
 - **Scroll events only.** That is all it asks macOS for, so keys and clicks are never delivered to it.
-- **Sandboxed.** macOS blocks network access and your files. The only exceptions are USB devices and
-  the Mac's sensor chip.
+- **Sandboxed.** macOS blocks network access and your files. The only exceptions are USB devices, the
+  Mac's sensor chip, and talking to the fan helper.
 - **Only the receiver's control channel is opened.** It carries no typing, movement or normal clicks.
-- **The sensor chip is only read.** The code has no way to build a write message.
+- **The app only reads the sensor chip.** Just the separate fan helper has code to write to it.
 - **Hardened runtime.** Other programs can't inject code into it.
 - **Signed ad hoc.** macOS recognises the app by its code hash, so a changed copy doesn't inherit the permission, and
   there is no signing key to steal.
@@ -96,6 +130,8 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Mice.swift` | Names, batteries and connections (tested) |
 | `Awake.swift` | Keeps the Mac awake (tested) |
 | `Readings.swift` | What the sensors said, and how to show it (tested) |
+| `SensorMessage.swift`, `SensorChip.swift` | Talk to the sensor chip (tested) |
+| `FanLink.swift` | Holds the connection to the fan helper |
 | `Sensors.swift` | Reads temperature, power, fans, memory and battery |
 | `Wheel.swift` | Gets scroll events from macOS. The only part that uses the permission |
 | `Receiver.swift` | Talks to the USB receiver |
@@ -103,4 +139,5 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `MenuBar.swift`, `Icon.swift` | The menu bar items and their pictures |
 | `Panel.swift`, `main.swift` | The panel, and starting up |
 
+`Fans` holds the helper: `FanControl.swift` decides (tested), `FanWriter.swift` writes (tested), and `main.swift` runs it.
 `Icon/make.swift` draws the app icon, `Icon/Toggles.icns`.

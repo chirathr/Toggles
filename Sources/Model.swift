@@ -14,6 +14,8 @@ final class Model: ObservableObject {
     @Published var awakeUntil: Date?
     @Published var shown: Set<BarPart>
     @Published var readings = Readings()
+    @Published var coolFans: Bool
+    @Published var fanState = FanLink.State.automatic
     @Published var startsAtLogin = false
     @Published var loginProblem: String?
 
@@ -24,6 +26,7 @@ final class Model: ObservableObject {
     private var permissionTimer: Timer?
     private let awake = Awake()
     private var awakeTimer: Timer?
+    private let fans = FanLink()
     private let sensors = Sensors()
     private var sensorTimer: Timer?
     private var panelOpen = false
@@ -35,6 +38,7 @@ final class Model: ObservableObject {
         wheelOn = settings.bool(forKey: "wheelOn")
         thumbOn = settings.bool(forKey: "thumbOn")
         linesPerTick = min(max(settings.integer(forKey: "linesPerTick"), 0), 10)
+        coolFans = settings.bool(forKey: "coolFans")
         awakeTime = AwakeTime(rawValue: settings.integer(forKey: "awakeMinutes")) ?? .forever
         shown = Set(BarPart.allCases.filter { UserDefaults.standard.bool(forKey: $0.rawValue) })
     }
@@ -64,6 +68,8 @@ final class Model: ObservableObject {
                 MainActor.assumeIsolated { self?.screen(off: off) }
             }
         }
+        fans.onChange = { [weak self] in self?.fanState = $0 }
+        if coolFans { fans.start() }
         sensors.watchBattery { [weak self] in self?.readBattery() }
         readBattery()
         updateSensors()
@@ -175,6 +181,15 @@ final class Model: ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         awakeTimer = timer
+    }
+
+    // MARK: Fans
+
+    func setFans(cool: Bool) {
+        coolFans = cool
+        settings.set(cool, forKey: "coolFans")
+        fans.stop()
+        if cool { fans.start() }
     }
 
     // MARK: Readings and menu bar

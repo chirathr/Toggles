@@ -1,7 +1,7 @@
 // Toggles: a menu bar panel of small switches and readings. Reverses the mouse wheel, gives the MX Master's thumb
 // button a job, keeps the Mac awake, and shows batteries, temperature, power, fans and memory.
 // Sandboxed: no network and no access to files. Its only exceptions are USB devices, for the mouse receiver, and the
-// Mac's sensor chip, which it only reads.
+// Mac's sensor chip, which it only reads, and talking to the fan helper.
 
 import AppKit
 

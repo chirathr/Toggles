@@ -10,5 +10,9 @@
 	<array>
 		<string>AppleSMCClient</string>
 	</array>
+	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+	<array>
+		<string>local.toggles.fans</string>
+	</array>
 </dict>
 </plist>
