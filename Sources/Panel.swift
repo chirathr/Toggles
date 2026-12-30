@@ -27,13 +27,21 @@ struct Panel: View {
             }
             Divider()
 
-            heading("Mice")
-            if model.mice.known.isEmpty {
-                indented { Text("No mouse found on a Logitech Bolt receiver. Move the mouse to wake it.").detail() }
+            heading("Devices")
+            if model.receiverMice.isEmpty, model.accessories.isEmpty {
+                indented { Text("Bluetooth devices with a battery and mice on a Logitech Bolt receiver appear here.").detail() }
             }
-            ForEach(model.mice.known) { mouse in
-                MouseRow(mouse: mouse)
+            ForEach(model.receiverMice) { mouse in
+                DeviceRow(symbol: "computermouse.fill", name: mouse.name ?? "Mouse", detail: mouse.connected ? "Connected" : "Asleep or off",
+                          percent: mouse.percent, charging: mouse.charging, connected: mouse.connected)
                 if mouse.connected, mouse.hasThumbButton { thumbButton }
+            }
+            ForEach(model.accessories) {
+                DeviceRow(symbol: $0.symbol, name: $0.name, detail: $0.detail, percent: $0.percent, charging: $0.charging)
+                if model.bluetoothMouse != .none, BluetoothMouse.hasThumbButton($0.name) {
+                    thumbButton
+                    if model.thumbOn { bluetoothProblem }
+                }
             }
             Divider()
 
@@ -129,6 +137,17 @@ struct Panel: View {
                 Spacer(minLength: 8)
                 toggle("Thumb button opens Mission Control", model.thumbOn) { model.setThumb(on: $0) }
             }
+        }
+    }
+
+    @ViewBuilder private var bluetoothProblem: some View {
+        if model.bluetoothMouse == .needsPermission {
+            VStack(alignment: .leading, spacing: 6) {
+                warning("Over Bluetooth, the thumb button needs Input Monitoring.")
+                indented { Button("Allow…") { model.allowBluetoothMouse() }.controlSize(.small) }
+            }
+        } else if model.bluetoothMouse == .failed {
+            warning("Couldn't reach the thumb button. Switch the mouse off and on.")
         }
     }
 
@@ -241,26 +260,28 @@ struct TickStyle: ToggleStyle {
     }
 }
 
-struct MouseRow: View {
-    let mouse: Mouse
+struct DeviceRow: View {
+    let symbol: String, name: String, detail: String
+    let percent: Int?, charging: Bool
+    var connected = true
 
     var body: some View {
         HStack(spacing: Panel.iconGap) {
-            RowIcon("computermouse.fill")
+            RowIcon(symbol)
             VStack(alignment: .leading, spacing: 1) {
-                Text(mouse.name ?? "Mouse").lineLimit(1)
-                Text(mouse.connected ? "Connected" : "Asleep or off").detail()
+                Text(name).lineLimit(1)
+                Text(detail).detail().lineLimit(1)
             }
             Spacer(minLength: 8)
-            if let percent = mouse.percent {
+            if let percent {
                 HStack(spacing: 5) {
                     Text("\(percent)%").monospacedDigit()
-                    Image(systemName: batterySymbol(percent: percent, charging: mouse.charging)).font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(percent <= 20 && !mouse.charging ? Color.red : .green)
+                    Image(systemName: batterySymbol(percent: percent, charging: charging)).font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(percent <= 20 && !charging ? Color.red : .green)
                 }
             }
         }
-        .opacity(mouse.connected ? 1 : 0.5)
+        .opacity(connected ? 1 : 0.5)
         .accessibilityElement(children: .combine)
     }
 }

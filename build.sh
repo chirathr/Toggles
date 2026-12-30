@@ -14,7 +14,7 @@ run_tests() {  # name, then the files it tests
     { xcrun swiftc -O -warnings-as-errors "${@:2}" "Tests/$1/main.swift" -o "build/$1-tests" && "build/$1-tests" } > "build/$1.log" 2>&1 &
     pids+=($!)
 }
-for part in Flip Button Mice Awake; do run_tests $part "Sources/$part.swift"; done
+for part in Flip Button Mice Awake Accessories; do run_tests $part "Sources/$part.swift"; done
 run_tests Readings Sources/{Readings,SensorMessage}.swift
 run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift
 run_tests Setup Fans/Setup/Steps.swift

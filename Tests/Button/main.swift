@@ -38,6 +38,10 @@ var asleep = ThumbButton()
 _ = asleep.use(slots: [1])
 check(asleep.handle(msg([0x11, 1, 4, 0x00, 1])) == lookUps, "sets up a mouse that was asleep at launch")
 check(asleep.handle(msg([0x11, 1, 0, 0x0B, 0])) == [], "leaves a mouse without the feature alone")
+var both = ThumbButton()
+_ = both.use(slots: [1, 0xFF])
+check(both.handle(msg([0x11, 0xFF, 0, 0x0B, 7])) == [.send(msg([0x11, 0xFF, 7, 0x3B, 0x00, 0xC3, 0x03]))], "sets up a mouse on Bluetooth")
+check(both.handle(msg([0x11, 0xFF, 7, 0x00, 0x00, 0xC3])) == [.showMissionControl] && both.handle(msg([0x11, 1, 7, 0x00, 0x00, 0xC3])) != [.showMissionControl], "and keeps it apart from one on the receiver")
 for n in 0...20 { for v in [UInt8(0), 0xFF, 0x11] { _ = b.handle([UInt8](repeating: v, count: n)) } }
 check(true, "survives junk of every length")
 

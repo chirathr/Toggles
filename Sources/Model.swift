@@ -5,6 +5,8 @@ import ServiceManagement
 @MainActor
 final class Model: ObservableObject {
     @Published var mice = Mice()
+    @Published var accessories: [Accessory] = []
+    @Published var bluetoothMouse = BluetoothMouse.State.none
     @Published var wheelOn: Bool
     @Published var thumbOn: Bool
     @Published var linesPerTick: Int
@@ -23,6 +25,7 @@ final class Model: ObservableObject {
     private let settings = UserDefaults.standard
     private let wheel = Wheel()
     private let receiver = Receiver()
+    private let bluetooth = BluetoothMouse()
     private var button = ThumbButton()
     private var permissionTimer: Timer?
     private let awake = Awake()
@@ -54,6 +57,14 @@ final class Model: ObservableObject {
         receiver.onDisconnect = { [weak self] in self?.mice.disconnectAll() }
         receiver.onReport = { [weak self] in self?.handle($0) }
         receiver.start()
+
+        bluetooth.onChange = { [weak self] state in
+            self?.bluetoothMouse = state
+            self?.updateButton()
+        }
+        bluetooth.onReport = { [weak self] in self?.handleButton($0) }
+        bluetooth.use(thumbOn)
+        bluetooth.start()
 
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -123,7 +134,12 @@ final class Model: ObservableObject {
     func setThumb(on: Bool) {
         thumbOn = on
         settings.set(on, forKey: "thumbOn")
-        if on { perform(button.use(slots: mice.thumbButtonSlots)) } else { perform(button.release()); button = ThumbButton() }
+        if !on {
+            perform(button.release())
+            button = ThumbButton()
+        }
+        bluetooth.use(on)
+        updateButton()
     }
 
     private func setUpMice() {
@@ -139,16 +155,41 @@ final class Model: ObservableObject {
         var updated = mice
         updated.handle(report).forEach(receiver.send)
         if updated != mice { mice = updated }  // redraw only when something changed
-        guard thumbOn else { return }
-        let masters = mice.thumbButtonSlots
-        if masters != button.slots { perform(button.use(slots: masters)) }
-        perform(button.handle(report))
+        updateButton()
+        handleButton(report)
+    }
+
+    private func handleButton(_ report: [UInt8]) {
+        if thumbOn { perform(button.handle(report)) }
+    }
+
+    /// Tells the thumb button logic which mice there are, on the receiver and by Bluetooth.
+    private func updateButton() {
+        let slots = mice.thumbButtonSlots.union(bluetooth.state == .ready ? [BluetoothMouse.slot] : [])
+        if thumbOn, slots != button.slots { perform(button.use(slots: slots)) }
+    }
+
+    func allowBluetoothMouse() {
+        if bluetooth.requestPermission() { return bluetooth.use(thumbOn) }
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
+    }
+
+    /// Mice on the receiver, without those that are now connected by Bluetooth instead.
+    var receiverMice: [Mouse] {
+        mice.known.filter { mouse in
+            mouse.connected || !accessories.contains { $0.name.lowercased().hasPrefix((mouse.name ?? "").lowercased()) }
+        }
+    }
+
+    private func readAccessories() {
+        let now = sensors.accessories()
+        if now != accessories { accessories = now }
     }
 
     private func perform(_ actions: [Action]) {
         for action in actions {
             switch action {
-            case .send(let bytes): receiver.send(bytes)
+            case .send(let bytes): bytes[1] == BluetoothMouse.slot ? bluetooth.send(bytes) : receiver.send(bytes)
             case .showMissionControl: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Mission Control.app"))
             }
         }
@@ -270,8 +311,11 @@ final class Model: ObservableObject {
     func panelOpened() {
         panelOpen = true
         readBattery()
+        readAccessories()
+        sensors.watchAccessories { [weak self] in self?.readAccessories() }
         updateSensors()
         if needsPermission { startWheel() }
+        if bluetoothMouse == .needsPermission || bluetoothMouse == .failed { bluetooth.use(thumbOn) }
         refreshMice()
         updateLogin()
         endAwakeIfOver()
@@ -279,6 +323,7 @@ final class Model: ObservableObject {
 
     func panelClosed() {
         panelOpen = false
+        sensors.stopWatchingAccessories()
         updateSensors()
     }
 

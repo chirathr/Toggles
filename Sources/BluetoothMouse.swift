@@ -1,0 +1,121 @@
+import IOKit.hid
+import os
+
+/// The control channel of an MX Master that is connected by Bluetooth, for its thumb button.
+///
+/// There, the channel is part of the same device as movement and clicks, so macOS wants the Input Monitoring permission.
+/// Only the control messages are asked for. Movement and clicks never reach this app, and don't wake it either.
+@MainActor
+final class BluetoothMouse {
+    enum State { case none, off, needsPermission, ready, failed }
+
+    /// How a mouse is addressed when there is no receiver in between.
+    nonisolated static let slot: UInt8 = 0xFF
+    nonisolated static func hasThumbButton(_ name: String) -> Bool { name.hasPrefix("MX Master") }
+
+    private(set) var state = State.none { didSet { if state != oldValue { onChange(state) } } }
+    var onChange: (State) -> Void = { _ in }
+    var onReport: ([UInt8]) -> Void = { _ in }
+
+    private let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+    private var device: IOHIDDevice?
+    private var queue: IOHIDQueue?
+    private var wanted = false
+    private let log = Logger(subsystem: "local.toggles", category: "bluetooth mouse")
+
+    /// Watches for the mouse, which needs no permission. Must stay alive afterwards: the callbacks, which run on the main
+    /// thread, point to it.
+    func start() {
+        IOHIDManagerSetDeviceMatching(manager, [
+            kIOHIDVendorIDKey: 0x046D, kIOHIDTransportKey: "Bluetooth Low Energy", kIOHIDDeviceUsagePageKey: 0xFF43, kIOHIDDeviceUsageKey: 0x0202,
+        ] as CFDictionary)
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, { me, _, _, device in
+            nonisolated(unsafe) let me = me, device = device
+            MainActor.assumeIsolated { Unmanaged<BluetoothMouse>.fromOpaque(me!).takeUnretainedValue().connected(device) }
+        }, me)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, { me, _, _, device in
+            nonisolated(unsafe) let me = me, device = device
+            MainActor.assumeIsolated { Unmanaged<BluetoothMouse>.fromOpaque(me!).takeUnretainedValue().disconnected(device) }
+        }, me)
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+    }
+
+    /// Opens or closes the channel. Call again to try once more, such as after the permission has been given.
+    func use(_ on: Bool) {
+        wanted = on
+        guard let device else { return }
+        if on { open(device) } else { close(device); state = .off }
+    }
+
+    /// Asks for the permission. macOS shows its question only once, so afterwards the answer is whether to open the settings.
+    func requestPermission() -> Bool { IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
+
+    func send(_ bytes: [UInt8]) {
+        guard let device, queue != nil else { return }
+        IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, CFIndex(bytes[0]), bytes, bytes.count)
+    }
+
+    private func connected(_ new: IOHIDDevice) {
+        guard device == nil, let name = IOHIDDeviceGetProperty(new, kIOHIDProductKey as CFString) as? String, Self.hasThumbButton(name) else { return }
+        device = new
+        state = .off
+        use(wanted)
+    }
+
+    private func disconnected(_ old: IOHIDDevice) {
+        guard device === old else { return }
+        close(old)
+        device = nil
+        state = .none
+    }
+
+    private func open(_ device: IOHIDDevice) {
+        guard queue == nil else { return }
+        guard IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted else { state = .needsPermission; return }
+        let result = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+        guard result == kIOReturnSuccess else { return failed("couldn't open: \(String(UInt32(bitPattern: result), radix: 16))") }
+
+        // The one element that holds a whole control message, coming in.
+        let elements = IOHIDDeviceCopyMatchingElements(device, [kIOHIDElementUsagePageKey: 0xFF43] as CFDictionary, 0) as? [IOHIDElement] ?? []
+        guard let messages = elements.first(where: { IOHIDElementGetType($0).rawValue <= kIOHIDElementTypeInput_ScanCodes.rawValue && IOHIDElementGetReportCount($0) == 19 }),
+              let queue = IOHIDQueueCreate(kCFAllocatorDefault, device, 16, 0) else {
+            close(device)
+            return failed("no control channel among \(elements.count) elements")
+        }
+        IOHIDQueueAddElement(queue, messages)
+        IOHIDQueueRegisterValueAvailableCallback(queue, { me, _, _ in
+            nonisolated(unsafe) let me = me
+            MainActor.assumeIsolated { Unmanaged<BluetoothMouse>.fromOpaque(me!).takeUnretainedValue().read() }
+        }, Unmanaged.passUnretained(self).toOpaque())
+        IOHIDQueueScheduleWithRunLoop(queue, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        IOHIDQueueStart(queue)
+        self.queue = queue
+        log.notice("ready")
+        state = .ready
+    }
+
+    private func read() {
+        while let queue, let value = IOHIDQueueCopyNextValueWithTimeout(queue, 0) {
+            let length = IOHIDValueGetLength(value)
+            guard length == 19 else { log.notice("odd message of \(length) bytes"); continue }
+            // Put back the start, which macOS leaves out. Some mice call themselves 0 here.
+            var report = [0x11] + UnsafeBufferPointer(start: IOHIDValueGetBytePtr(value), count: length)
+            report[1] = Self.slot
+            onReport(report)
+        }
+    }
+
+    private func close(_ device: IOHIDDevice) {
+        guard let queue else { return }
+        IOHIDQueueStop(queue)
+        IOHIDQueueUnscheduleFromRunLoop(queue, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        self.queue = nil
+        IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
+    }
+
+    private func failed(_ reason: String) {
+        log.notice("\(reason, privacy: .public)")
+        state = .failed
+    }
+}

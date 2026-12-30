@@ -1,6 +1,10 @@
 import Foundation
 import IOKit
 import IOKit.ps
+import notify
+
+/// Part of macOS's IOKit, but not documented. Type 4 is accessories.
+@_silgen_name("IOPSCopyPowerSourcesByType") private func copyPowerSources(ofType type: Int32) -> Unmanaged<CFTypeRef>?
 
 /// Reads temperature, power, fans, memory and battery. It changes nothing.
 @MainActor
@@ -10,6 +14,7 @@ final class Sensors {
     private let host = mach_host_self()
     private var batteryChanged: () -> Void = {}
     private var pressureSource: DispatchSourceMemoryPressure?
+    private var accessoryTokens: [Int32] = []
 
     /// Calls back when macOS says the battery or charger has changed, so it never has to be polled.
     func watchBattery(_ changed: @escaping () -> Void) {
@@ -34,6 +39,27 @@ final class Sensors {
         var level: Int32 = 0, size = MemoryLayout<Int32>.size
         sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0)
         return MemoryPressure(rawValue: level) ?? .normal
+    }
+
+    /// Calls back when an accessory connects, disconnects or its battery changes, until `stopWatchingAccessories`.
+    func watchAccessories(_ changed: @escaping @MainActor () -> Void) {
+        stopWatchingAccessories()
+        for name in ["com.apple.system.accpowersources.attach", "com.apple.system.accpowersources.timeremaining"] {
+            var token: Int32 = 0
+            let result = notify_register_dispatch(name, &token, .main) { _ in MainActor.assumeIsolated { changed() } }
+            if result == NOTIFY_STATUS_OK { accessoryTokens.append(token) }
+        }
+    }
+
+    func stopWatchingAccessories() {
+        accessoryTokens.forEach { notify_cancel($0) }
+        accessoryTokens = []
+    }
+
+    func accessories() -> [Accessory] {
+        guard let info = copyPowerSources(ofType: 4)?.takeRetainedValue(),
+              let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return [] }
+        return Accessory.list(from: sources.compactMap { IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any] })
     }
 
     func cpu() -> Double? { Readings.hottest(SensorChip.cpuCores.compactMap(chip.value)) }
