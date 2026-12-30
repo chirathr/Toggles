@@ -60,3 +60,7 @@ and is built on your own Mac from code you can read. [Security](docs/security.md
     ./build.sh --test
 
 runs all tests, and changes nothing on your Mac. [CONTRIBUTING.md](CONTRIBUTING.md) explains the code, and how to add a device or a feature.
+
+## License
+
+[MIT](LICENSE)
