@@ -54,10 +54,17 @@ enum Icon {
         }
     }
 
+    /// The narrow version of the system font, with digits of equal width so that the text doesn't shift about.
+    private static func condensed(_ size: CGFloat) -> NSFont {
+        let font = NSFont.systemFont(ofSize: size, weight: .semibold, width: .condensed)
+        let digits: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
+        return NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [digits]]), size: size) ?? font
+    }
+
     /// One large line, or two that fill the height.
     static func text(_ rows: [String]) -> Piece {
         let two = rows.count > 1
-        let font = NSFont.monospacedDigitSystemFont(ofSize: two ? 11 : 14, weight: .medium)
+        let font = condensed(two ? 11.5 : 14.5)
         let widths = rows.map { ($0 as NSString).size(withAttributes: [.font: font]).width }
         let width = ceil(widths.max() ?? 0)
         let baselines: [CGFloat] = two ? [12, 2] : [6]
