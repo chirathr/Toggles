@@ -19,7 +19,7 @@ struct TopAppsList: View {
                 VStack(alignment: .leading, spacing: 8) { ForEach(apps, content: row) }
                     .contentShape(Rectangle()).onHover { top.isPointedAt = $0 }
             } else {
-                Text(top.failed ? "Couldn't start the helper. Close and open this section." : "Looking…").detail()
+                Text(top.wasChanged ? OwnCode.warning : top.failed ? "Couldn't start the helper. Close and open this section." : "Looking…").detail()
             }
         }
     }

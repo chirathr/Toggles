@@ -42,9 +42,11 @@ struct ReadingsRows: View {
 struct FanRow: View {
     let fans: FanFeature
 
-    var body: some View {
-        Row("fan.fill", "Fans", fans.helperInstalled ? detail : "Cool mode needs a helper") {
-            if fans.helperInstalled {
+    @ViewBuilder var body: some View {
+        Row("fan.fill", "Fans", !fans.isSupported ? "Cool mode doesn't support this Mac" : fans.helperInstalled ? detail : "Cool mode needs a helper") {
+            if !fans.isSupported {
+                EmptyView()
+            } else if fans.helperInstalled {
                 Picker("Fans", selection: Binding(get: { fans.isCool }, set: { fans.set(cool: $0) })) {
                     Text("Auto").tag(false)
                     Text("Cool").tag(true)
@@ -54,6 +56,7 @@ struct FanRow: View {
                 Button("Install…") { fans.setUpHelper() }.controlSize(.small)
             }
         }
+        if fans.wasChanged { Warning(OwnCode.warning) }
     }
 
     private var detail: String {

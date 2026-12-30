@@ -19,7 +19,7 @@ almost nothing while its panel is closed. No network access, no updater, no thir
 
 ## What you need
 
-- A Mac with Apple silicon and macOS 15 or later. It is only tried on an M3 Pro with macOS 27. On other chips the temperature may show "–".
+- A Mac with Apple silicon and macOS 15 or later. It is only tried on an M3 Pro with macOS 27. On other chips the temperature may show "–", and Cool isn't offered.
 - Xcode, or only its Command Line Tools: `xcode-select --install`. It is only tried with Swift 6.4.
 
 ## Install
@@ -48,7 +48,8 @@ Quit other apps that reverse scrolling or control the same mouse, such as Logite
 off and on.
 
 **To remove it,** first remove the fan helper in Settings, if you installed it, and turn off Start at login. Then quit, run
-`tccutil reset All local.toggles`, and delete the app.
+`tccutil reset All local.toggles`, and delete the app. Its settings are in `~/Library/Containers/local.toggles`, which you can
+delete in Finder. If you deleted the app first, the [guide](docs/guide.md#fans) says how to remove the fan helper.
 
 ## Is it safe?
 

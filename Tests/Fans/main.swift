@@ -6,10 +6,11 @@ func check(_ ok: Bool, _ what: String) { print(ok ? "ok    " : "FAIL  ", what); 
 /// Behaves like an M3 Pro: manual mode is refused until it has been unlocked for a while.
 final class FakeChip: FanChip {
     var values: [String: Double] = ["FNum": 2, "Ftst": 0, "F0Mn": 2317, "F0Mx": 6800, "F1Mn": 2317, "F1Mx": 6800]
-    var mode: [Double] = [3, 3], speed: [Double] = [0, 0], waited = 0.0, blocked = 0.0, silent = false, letsGoAfter = 2.0, broken = false, stubborn = false, notes: [String] = [], writes = 0
+    var mode: [Double] = [3, 3], speed: [Double] = [0, 0], waited = 0.0, blocked = 0.0, silent = false, letsGoAfter = 2.0, broken = false, keepsManual = false, missing: Set<String> = [], stubborn = false, notes: [String] = [], writes = 0
     init() { heat(50) }
     func heat(_ t: Double?) { for k in SensorChip.cpuCores + SensorChip.gpuCores { values[k] = t.map { $0 - 5 } }; values["Tf14"] = t }
-    func value(_ key: String) -> Double? { silent ? nil : key == "F0Tg" ? speed[0] : key == "F1Tg" ? speed[1] : values[key] }
+    func isMissing(_ key: String) -> Bool { !silent && missing.contains(key) }
+    func value(_ key: String) -> Double? { silent || missing.contains(key) ? nil : key == "F0Tg" ? speed[0] : key == "F1Tg" ? speed[1] : values[key] }
     func manualMode(_ fan: Int) -> Double? { silent ? nil : mode[fan] }
     func note(_ text: String) { notes.append(text) }
     var lastAnswer: String { "fake" }
@@ -19,8 +20,8 @@ final class FakeChip: FanChip {
         writes += 1
         if broken || silent { return false }
         switch setting {
-        case .unlock: values["Ftst"] = value; if value == 0 { mode = [3, 3]; waited = 0 }; return true
-        case .manual(let f): if value == 1 && (stubborn || values["Ftst"] != 1 || waited < letsGoAfter) { return false }; mode[f] = value; return true
+        case .unlock: values["Ftst"] = value; if value == 0, !keepsManual { mode = [3, 3]; waited = 0 }; return true
+        case .manual(let f): if value == 0 && keepsManual { return false }; if value == 1 && (stubborn || values["Ftst"] != 1 || waited < letsGoAfter) { return false }; mode[f] = value; return true
         case .speed(let f): speed[f] = value; return true
         }
     }
@@ -75,6 +76,13 @@ chip.silent = true; check(!fans.end(), "or if the chip doesn't answer"); chip.si
 chip.blocked = 0; check(fans.end() && chip.isAutomatic && chip.blocked == 0, "and gives them back when tried again")
 let stuck = FakeChip(); _ = takeOver(FanControl(chip: stuck), stuck); stuck.broken = true; stuck.blocked = 0
 _ = FanControl(chip: stuck).end(); check(stuck.blocked < 10, "never takes long over it")
+let jammed = FakeChip(), jammedFans = FanControl(chip: jammed); _ = takeOver(jammedFans, jammed); jammed.keepsManual = true
+check(!jammedFans.end() && jammed.mode == [1, 1] && jammed.speed == [6800, 6800], "runs a fan at full speed if it can't be given back")
+jammed.keepsManual = false; check(jammedFans.end() && jammed.isAutomatic && jammed.speed == [0, 0], "and gives it back on the next try")
+let other = FakeChip(); other.missing = ["Tf19"]
+check(!FanControl(chip: other).begin() && other.writes == 0 && other.notes.last!.contains("isn't known"), "refuses a chip with even one sensor missing, however many it has")
+let fanless = FakeChip(); fanless.missing = ["FNum", "Ftst"]
+check(!FanControl(chip: fanless).begin() && FanControl(chip: fanless).end() && fanless.writes == 0, "has nothing to give back on a Mac without fans, so it can stop")
 let odd = FakeChip(); odd.values["F1Mx"] = 100; check(!FanControl(chip: odd).begin() && odd.writes == 0, "refuses odd fan limits")
 let denied = FakeChip(); denied.broken = true; check(!FanControl(chip: denied).begin(), "fails cleanly without permission")
 

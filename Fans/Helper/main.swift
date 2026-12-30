@@ -12,7 +12,9 @@ final class Helper: @unchecked Sendable {  // everything happens on one queue
     let queue = DispatchQueue(label: name)
     private let control = FanControl(chip: FanWriter())
     private var peers: [ObjectIdentifier: xpc_connection_t] = [:]  // those that asked for Cool
-    private var unanswered: [(peer: xpc_connection_t, question: xpc_object_t)] = []
+    private var open: Set<ObjectIdentifier> = []  // all of them. Any program can connect, so there is a limit
+    /// The last question of each. Any earlier ones are dropped, so that nobody can fill the memory with them.
+    private var unanswered: [ObjectIdentifier: (peer: xpc_connection_t, question: xpc_object_t)] = [:]
     private var listener: xpc_connection_t?
     private var timer: DispatchSourceTimer?
     private var signals: [DispatchSourceSignal] = []
@@ -39,29 +41,32 @@ final class Helper: @unchecked Sendable {  // everything happens on one queue
     }
 
     private func accept(_ peer: xpc_connection_t) {
-        guard peers.count < 4 else { return xpc_connection_cancel(peer) }
+        guard open.count < 4 else { return xpc_connection_cancel(peer) }
         let id = ObjectIdentifier(peer)
+        open.insert(id)
         xpc_connection_set_target_queue(peer, queue)
         xpc_connection_set_event_handler(peer) { event in
             if xpc_get_type(event) == XPC_TYPE_DICTIONARY {
                 // The contents don't matter. The answer, once it is known, says whether Cool mode is on.
                 self.peers[id] = peer
-                self.unanswered.append((peer, event))
+                self.unanswered[id] = (peer, event)
                 if self.control.inControl { self.answer(true) } else { self.start() }
-            } else if self.peers.removeValue(forKey: id) != nil, self.peers.isEmpty {  // Toggles has let go, quit or crashed
-                self.stop()
+            } else {  // Toggles has let go, quit or crashed
+                self.open.remove(id)
+                self.unanswered[id] = nil
+                if self.peers.removeValue(forKey: id) != nil, self.peers.isEmpty { self.stop() }
             }
         }
         xpc_connection_resume(peer)
     }
 
     private func answer(_ cool: Bool) {
-        for (peer, question) in unanswered {
+        for (peer, question) in unanswered.values {
             guard let reply = xpc_dictionary_create_reply(question) else { continue }
             xpc_dictionary_set_bool(reply, "cool", cool)
             xpc_connection_send_message(peer, reply)
         }
-        unanswered = []
+        unanswered = [:]
     }
 
     /// Does nothing if it is already starting, or until the Mac wakes. The queue stays free while macOS lets go of the

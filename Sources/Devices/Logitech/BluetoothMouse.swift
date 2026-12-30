@@ -13,6 +13,7 @@ protocol BluetoothMouseLink: AnyObject {
     func start()
     func use(_ on: Bool)
     func send(_ bytes: [UInt8])
+    func finish()
 }
 
 /// The control channel of a mouse that is connected by Bluetooth, if it is one of `MouseModel.all`. Any other mouse is left alone.
@@ -70,7 +71,18 @@ final class BluetoothMouse: BluetoothMouseLink {
     func use(_ on: Bool) {
         wanted = on
         guard let device else { return }
-        if on { open(device) } else { close(device); state = .off }
+        if on { open(device) } else { finish(); close(device); state = .off }
+    }
+
+    /// Sends what is still waiting, such as giving a button back, because the channel is about to be closed. Usually there is nothing.
+    /// The mouse misses a message that comes right after another, so it leaves some time before each, and sends the last one twice.
+    func finish() {
+        guard queue != nil, let device else { return }
+        let left = outbox.empty()
+        for bytes in left + left.suffix(1) {
+            usleep(60_000)
+            IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, CFIndex(bytes[0]), bytes, bytes.count)
+        }
     }
 
     func send(_ bytes: [UInt8]) {

@@ -11,6 +11,7 @@ final class TopApps: Feature {
     private(set) var shown: [AppUsage]?
     private(set) var quitting: [String: Quitting] = [:]
     private(set) var failed = false
+    private(set) var wasChanged = false
     var byMemory = false { didSet { arrange() } }
     var showsTen = false { didSet { arrange() } }
     /// While the pointer is over the list, rows stay where they are, so that a click can't land on the wrong app.
@@ -18,6 +19,7 @@ final class TopApps: Feature {
     private var apps: [AppUsage] = []
 
     private let service: String
+    private let isUntouched: () -> Bool
     private let timers: Timers
     private var connection: xpc_connection_t?
     private var timer: Timer?
@@ -25,8 +27,9 @@ final class TopApps: Feature {
     private var askedAt: [String: Date] = [:]
     @ObservationIgnored private var icons: [String: NSImage] = [:]  // filled in while the list is being drawn
 
-    init(service: String = "local.toggles.activity", timers: Timers = Timers()) {
+    init(service: String = "local.toggles.activity", isUntouched: @escaping () -> Bool = OwnCode.isUntouched, timers: Timers = Timers()) {
         self.service = service
+        self.isUntouched = isUntouched
         self.timers = timers
     }
 
@@ -48,6 +51,8 @@ final class TopApps: Feature {
     private func connect() {
         guard connection == nil else { return }
         failed = false
+        wasChanged = !isUntouched()
+        guard !wasChanged else { return }
         let new = xpc_connection_create(service, nil)
         let id = ObjectIdentifier(new)
         xpc_connection_set_target_queue(new, .main)

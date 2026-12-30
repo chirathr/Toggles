@@ -4,6 +4,8 @@ import XPC
 @MainActor
 protocol FanSwitch: AnyObject {
     var isInstalled: Bool { get }
+    /// Whether this Mac has fans, and a chip that Cool knows.
+    var isSupported: Bool { get }
     var onChange: (FanLink.State) -> Void { get set }
     func start()
     func stop()
@@ -17,6 +19,8 @@ final class FanLink: FanSwitch {
 
     /// Where Fan Helper Setup puts the helper. Toggles can't read it, only see that it is there.
     var isInstalled: Bool { access("/Library/PrivilegedHelperTools/local.toggles.fans", F_OK) == 0 || errno != ENOENT }
+
+    private(set) lazy var isSupported = SensorChip().canCool
 
     private(set) var state = State.automatic { didSet { if state != oldValue { onChange(state) } } }
     var onChange: (State) -> Void = { _ in }

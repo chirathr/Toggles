@@ -38,6 +38,12 @@ struct Outbox {
         return .send(first)
     }
 
+    /// Everything that hasn't been sent yet, for when there is no time left to wait for answers.
+    mutating func empty() -> [Message] {
+        defer { waiting = [] }
+        return Array(waiting.dropFirst())
+    }
+
     private mutating func sendFirst() -> Step {
         tried = 1
         return .send(waiting[0])

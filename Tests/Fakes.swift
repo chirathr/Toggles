@@ -37,7 +37,7 @@ func finish() -> Never {
 }
 
 @MainActor final class FakeFans: FanSwitch {
-    var isInstalled = true, onChange: (FanLink.State) -> Void = { _ in }
+    var isInstalled = true, isSupported = true, onChange: (FanLink.State) -> Void = { _ in }
     var state = FanLink.State.automatic { didSet { if state != oldValue { onChange(state) } } }
     func start() { if isInstalled { state = .starting } }
     func stop() { state = .automatic }
@@ -96,9 +96,10 @@ extension [[UInt8]] {
     var state = BluetoothMouse.State.none { didSet { if state != oldValue { onChange(state) } } }
     var onChange: (BluetoothMouse.State) -> Void = { _ in }, onReport: ([UInt8]) -> Void = { _ in }
     var model = MouseModel.all.first, product: Device.Product?
-    var starts = 0, uses: [Bool] = [], sent: [[UInt8]] = []
+    var starts = 0, uses: [Bool] = [], sent: [[UInt8]] = [], finishedAfter: Int?
     func start() { starts += 1 }
     func use(_ on: Bool) { uses.append(on) }
+    func finish() { finishedAfter = sent.count }
     func send(_ bytes: [UInt8]) { sent.append(bytes) }
 
     /// The mouse says where its thumb button is.
@@ -191,10 +192,10 @@ struct FakeStore {
             wheel: WheelFeature(settings: settings, permission: accessibility.permission, wheel: wheel, timers: time.wheel.timers),
             devices: DeviceCenter(drivers: [logitech, BluetoothBatteryDriver(source: accessories), InzoneDriver(link: headset)]),
             awake: AwakeFeature(settings: settings, permission: accessibility.permission, pointer: pointer, timers: time.awake.timers, clock: { clock() }),
-            fans: FanFeature(settings: settings, fans: fans),
+            fans: FanFeature(settings: settings, fans: fans, isUntouched: { false }),
             readings: ReadingsFeature(settings: settings, sensors: sensors, timers: time.readings.timers),
             login: LoginFeature(item: login),
-            topApps: TopApps(service: "local.toggles.tests.none", timers: time.apps.timers),  // there is no such helper
+            topApps: TopApps(service: "local.toggles.tests.none", isUntouched: { true }, timers: time.apps.timers),  // there is no such helper
             network: NetworkWatch(timers: time.network.timers),
             timers: time.second.timers)
         idle = { [unowned self] in self.idle }

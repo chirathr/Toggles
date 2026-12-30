@@ -66,7 +66,10 @@ final class LogitechDriver: DeviceDriver {
 
     func macWoke() { setUpMice() }
 
-    func appQuits() { tellFeatures { $0.release() } }
+    func appQuits() {
+        tellFeatures { $0.release() }
+        bluetooth.finish()
+    }
 
     // MARK: What the panel shows
 

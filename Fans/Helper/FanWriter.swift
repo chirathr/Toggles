@@ -9,6 +9,7 @@ final class FanWriter: FanChip {
     private var manualKey: String { chip.info("F0md") != nil ? "md" : "Md" }
 
     func value(_ key: String) -> Double? { chip.value(key) }
+    func isMissing(_ key: String) -> Bool { chip.isMissing(key) }
     func manualMode(_ fan: Int) -> Double? { chip.value("F\(fan)\(manualKey)") }
     func note(_ text: String) { log.notice("\(text, privacy: .public)") }
     var lastAnswer: String { String(format: "macOS 0x%08x, chip 0x%02x", UInt32(bitPattern: chip.lastResult.system), chip.lastResult.chip) }

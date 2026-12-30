@@ -17,6 +17,10 @@ check(box.heard(msg([0x11, 0xFF, 0xFF, 0, 0x0C, 2])) == .nothing && !box.isWaiti
 _ = box.add(one); _ = box.add(two)
 var asked = 1; while case .send = box.timedOut() { asked += 1 }
 check(asked == Outbox.tries && !box.isWaiting && box.add(two) == .send(two), "gives up in the end, and can start afresh")
+box = Outbox(); check(box.empty().isEmpty, "nothing is left when nothing is waiting")
+_ = box.add(one); check(box.empty().isEmpty && !box.isWaiting, "or when the only message has been sent")
+_ = box.add(one); _ = box.add(two); _ = box.add(one)
+check(box.empty() == [two, one] && !box.isWaiting, "hands over what hasn't been sent, in order, when there is no time to wait")
 for n in 0...20 { for v in [UInt8(0), 0xFF, 0x11] { _ = box.heard([UInt8](repeating: v, count: n)) } }
 check(true, "survives junk of every length")
 

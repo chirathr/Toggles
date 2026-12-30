@@ -7,15 +7,20 @@ final class FanFeature: Feature {
     private(set) var isCool: Bool
     private(set) var state = FanLink.State.automatic
     private(set) var helperInstalled: Bool
+    private(set) var isSupported: Bool
+    private(set) var wasChanged = false
 
     private let settings: Settings
     private let fans: any FanSwitch
+    private let isUntouched: () -> Bool
 
-    init(settings: Settings, fans: any FanSwitch = FanLink()) {
+    init(settings: Settings, fans: any FanSwitch = FanLink(), isUntouched: @escaping () -> Bool = OwnCode.isUntouched) {
         self.settings = settings
         self.fans = fans
-        isCool = settings.coolFans
+        self.isUntouched = isUntouched
+        isCool = settings.coolFans && fans.isSupported
         helperInstalled = fans.isInstalled
+        isSupported = fans.isSupported
     }
 
     func start() {
@@ -44,6 +49,8 @@ final class FanFeature: Feature {
     /// Opens the app that installs or removes the helper, because this one is sandboxed and can't.
     func setUpHelper() {
         set(cool: false)
+        wasChanged = !isUntouched()
+        guard !wasChanged else { return }
         let setup = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Fan Helper Setup.app")
         NSWorkspace.shared.openApplication(at: setup, configuration: NSWorkspace.OpenConfiguration())
     }

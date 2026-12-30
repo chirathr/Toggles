@@ -9,6 +9,8 @@ enum FanSetting: Equatable {
 
 protocol FanChip {
     func value(_ key: String) -> Double?
+    /// The chip has no such value. False if it just didn't answer.
+    func isMissing(_ key: String) -> Bool
     func write(_ setting: FanSetting, _ value: Double) -> Bool
     func manualMode(_ fan: Int) -> Double?
     func pause(_ seconds: Double)
@@ -45,6 +47,7 @@ struct SmoothTemperature {
 /// Runs the fans in Cool mode. Whenever anything is in doubt, it says so, and the caller gives the fans back to macOS.
 /// Nothing here waits for long, so that the caller can always stop it at once.
 final class FanControl<Chip: FanChip> {
+    private static var sensors: [String] { SensorChip.cpuCores + SensorChip.gpuCores }
     private let chip: Chip
     private var fans: [(lowest: Double, highest: Double)] = []
     private var smooth = SmoothTemperature()
@@ -65,6 +68,8 @@ final class FanControl<Chip: FanChip> {
         waits = 0
         inControl = false
         fans = []
+        // On another chip some of these are missing, and the hottest part may be one that isn't known here.
+        guard !Self.sensors.contains(where: chip.isMissing) else { return gaveUp("this chip isn't known") }
         guard let hottest = hottest(), let count = chip.value("FNum"), (1...4).contains(count) else { return gaveUp("no sensors or fans") }
         for fan in 0..<Int(count) {
             guard let low = chip.value("F\(fan)Mn"), let high = chip.value("F\(fan)Mx"), low >= 500, high > low, high <= 12000 else { return gaveUp("odd limits for fan \(fan)") }
@@ -110,12 +115,18 @@ final class FanControl<Chip: FanChip> {
     func end() -> Bool {
         fans = []
         inControl = false
+        if chip.isMissing("FNum") { return true }  // there are none
         guard let count = chip.value("FNum") else { return gaveUp("can't tell who has the fans: \(chip.lastAnswer)") }
         var worked = true, changed = false
         for fan in 0..<Int(min(max(count, 0), 4)) where !isFree(fan) {
             changed = true
-            if !attempt(20, { chip.write(.manual(fan), 0) && isFree(fan) }) { worked = false }
-            _ = attempt(5, { chip.write(.speed(fan), 0) })
+            if attempt(20, { chip.write(.manual(fan), 0) && isFree(fan) }) {
+                _ = attempt(5, { chip.write(.speed(fan), 0) })  // macOS sets it from here on
+            } else {
+                worked = false
+                // Nobody may be in charge of it until the next try, so make sure that it cools.
+                if let highest = chip.value("F\(fan)Mx") { _ = attempt(5, { chip.write(.speed(fan), highest) }) }
+            }
         }
         if let lock = chip.value("Ftst"), lock != 0 {
             changed = true
@@ -135,7 +146,7 @@ final class FanControl<Chip: FanChip> {
     private var modes: String { (0..<2).map { chip.manualMode($0).map { "\(Int($0))" } ?? "-" }.joined(separator: ",") }
 
     private func hottest() -> Double? {
-        let temperatures = (SensorChip.cpuCores + SensorChip.gpuCores).compactMap(chip.value).filter { $0 > 10 && $0 < 130 }
+        let temperatures = Self.sensors.compactMap(chip.value).filter { $0 > 10 && $0 < 130 }
         return temperatures.count >= 5 ? temperatures.max() : nil  // a few odd sensors aren't enough to go by
     }
 

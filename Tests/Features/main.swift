@@ -154,6 +154,21 @@ MainActor.assumeIsolated {
         next.time.second.pass()
         check(!next.model.fans.isCool && !store.settings.coolFans, "and so is its removal")
         store.settings.coolFans = true
+        let unknown = FakeMac(store.settings) { $0.fans.isSupported = false }
+        check(!unknown.model.fans.isCool && unknown.fans.state == .automatic, "a Mac that Cool doesn't know stays on Auto")
+        unknown.model.fans.setUpHelper()  // the pretend app says that it was changed, so nothing is opened
+        check(unknown.model.fans.wasChanged, "the setup app isn't opened if Toggles was changed")
+        let time = FakeTime(), looking = Visibility(panelOpen: true, open: [.apps])
+        var isIntact = false
+        let top = TopApps(service: "local.toggles.tests.none", isUntouched: { isIntact }, timers: time.timers)
+        top.visibilityChanged(from: Visibility(), to: looking)
+        check(top.wasChanged && time.running.isEmpty, "nor is the Top apps helper started")
+        isIntact = true
+        top.visibilityChanged(from: looking, to: Visibility())
+        top.visibilityChanged(from: Visibility(), to: looking)
+        check(!top.wasChanged && time.running.count == 1, "until Toggles is as it was built")
+        top.visibilityChanged(from: looking, to: Visibility())
+        store.settings.coolFans = true
         let without = FakeMac(store.settings) { $0.fans.isInstalled = false }
         check(!without.model.fans.isCool && without.fans.state == .automatic && !store.settings.coolFans, "starting without the helper turns Cool off")
     }
@@ -207,6 +222,7 @@ MainActor.assumeIsolated {
         check(mac.bluetooth.sent.contains { $0[3] == 0x0B } && mac.bluetooth.buttonIsOurs == true, "and over Bluetooth")
         mac.quit()
         check(mac.receiver.buttonIsOurs == false && mac.bluetooth.buttonIsOurs == false, "quitting gives both back")
+        check(mac.bluetooth.finishedAfter == mac.bluetooth.sent.count, "and doesn't leave that waiting for an answer over Bluetooth")
     }
     do {
         let mac = FakeMac(store.settings), devices = mac.model.devices

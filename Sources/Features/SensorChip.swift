@@ -9,13 +9,29 @@ final class SensorChip {
     static let gpuCores = ["Tf14", "Tf18", "Tf19", "Tf1A", "Tf24", "Tf28", "Tf29"]
 
     private(set) var connection: io_connect_t = 0
+    private var exists = false
     /// Codes from the last message: from macOS, and from the chip. 0 is success.
     private(set) var lastResult: (system: kern_return_t, chip: UInt8) = (0, 0)
     private var known: [String: (length: UInt32, type: String)?] = [:]
 
     init() {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
-        if service != 0 { IOServiceOpen(service, mach_task_self_, 0, &connection); IOObjectRelease(service) }
+        exists = service != 0
+        if exists { IOServiceOpen(service, mach_task_self_, 0, &connection); IOObjectRelease(service) }
+    }
+
+    deinit { if connection != 0 { IOServiceClose(connection) } }
+
+    /// True only if the chip says that it has no such value, or there is no chip. False if it just didn't answer.
+    func isMissing(_ key: String) -> Bool {
+        guard exists else { return true }
+        _ = info(key)
+        return known[key].map { $0 == nil } ?? false
+    }
+
+    /// Whether Cool can be trusted here: there are fans, and this is a chip on which all the sensors that it follows are known.
+    var canCool: Bool {
+        !isMissing("FNum") && value("FNum") != 0 && !(Self.cpuCores + Self.gpuCores).contains(where: isMissing)
     }
 
     func value(_ key: String) -> Double? {

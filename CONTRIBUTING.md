@@ -118,6 +118,7 @@ For anything that isn't a device:
 | `Visibility.swift` | What can be seen, so that nothing else has to work (tested) |
 | `Settings.swift` | Everything that is remembered (tested) |
 | `Permission.swift` | Checks and asks for the two permissions, and says when one is given (tested) |
+| `OwnCode.swift` | Checks that the app and its helpers weren't changed, before a helper is started |
 | `Timers.swift` | Starts timers, or lets tests do without waiting |
 
 `Sources/Features`: everything except devices. The state of a feature, and when it works, are in `<Name>Feature.swift`, or else in

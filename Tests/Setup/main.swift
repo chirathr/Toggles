@@ -20,6 +20,8 @@ let script = Steps.asAdministrator("printf %s " + Steps.quoted(nasty), prompt: "
 check(NSAppleScript(source: script)!.compileAndReturnError(&error), "the password request is valid")
 let plain = script.replacingOccurrences(of: " with prompt \"a \\\"b\\\" \\\\ c\" with administrator privileges", with: "")
 check(plain != script && NSAppleScript(source: plain)!.executeAndReturnError(&error).stringValue == nasty, "commands arrive unchanged")
+check(Steps.remove.range(of: "last exit code")!.lowerBound < Steps.remove.range(of: "bootout")!.lowerBound && Steps.remove.range(of: "bootout")!.lowerBound < Steps.remove.range(of: "/bin/rm")!.lowerBound,
+      "removes the helper only after the fans have been given back")
 check(install.range(of: hash)!.lowerBound < install.range(of: "bootstrap")!.lowerBound && install.range(of: jobHash)!.lowerBound < install.range(of: "bootstrap")!.lowerBound, "checks both files before running anything")
 
 // The real check, on a signed copy of this test and a made-up job, in a folder of our own.

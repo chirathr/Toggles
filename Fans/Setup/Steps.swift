@@ -34,8 +34,21 @@ enum Steps {
         """
     }
 
+    /// Asks the helper to give the fans back and quit. If it says that it couldn't, it has to stay, because it keeps trying.
+    static func handBack(_ job: String) -> String {
+        """
+        /bin/launchctl kill TERM \(job) 2>/dev/null || true
+        for i in $(/usr/bin/seq 100); do /bin/launchctl print \(job) 2>/dev/null | /usr/bin/grep -q 'state = running' || break; /bin/sleep 0.2; done
+        if /bin/launchctl print \(job) 2>/dev/null | /usr/bin/grep -qE 'last exit code = 1($|:)'; then
+            echo "The helper couldn't give the fans back to macOS, so it was left in place to keep trying. Restart the Mac, and then remove it." >&2
+            exit 1
+        fi
+        """
+    }
+
     static let remove = """
         set -e
+        \(handBack("system/\(name)"))
         \(stop)
         /bin/rm -f \(job) \(program)
         """

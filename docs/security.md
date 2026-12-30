@@ -17,10 +17,17 @@ The permission is broad, and macOS has no narrower one for changing scroll event
   runs as an administrator and which any program can reach.
 - **The app only reads the sensor chip.** Just the separate fan helper has code to write to it.
 - **Hardened runtime.** Other programs can't inject code into it.
-- **Signed ad hoc.** macOS recognises the app by its code hash, so a changed copy doesn't inherit the permission, and
-  there is no signing key to steal.
+- **Signed ad hoc.** macOS recognises the app by its code hash, so a changed copy of it doesn't inherit the permission, and
+  there is no signing key to steal. The hash doesn't cover the helpers inside the app; see below.
 - **It stores only its own settings**: what is on, the tick size, how long to stay awake, and what is in the menu bar.
 - `build.sh` refuses to produce an app that has unexpected entitlements, non-Apple libraries, or calls to a list of
   sensitive functions. That list is a safety net against mistakes, not a proof.
+
+## What it can't protect against
+
+**Malware that already runs as you.** The app belongs to you, so such a program could replace one of the helpers inside it, and macOS
+might let the replacement use the permissions given to Toggles. Toggles therefore checks all of its own code right before it starts
+the Top apps helper or Fan Helper Setup, and refuses if anything was changed. A program that swaps the file in the moment after the
+check could still get through. Such a program can already read your files, and could also imitate a password prompt.
 
 How the fan helper is kept safe is in the [guide](guide.md#fans).

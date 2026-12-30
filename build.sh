@@ -57,6 +57,10 @@ mkdir "$app/Contents/Resources"
 cp Icon/Toggles.icns "$app/Contents/Resources/"
 
 no_foreign_libraries() { ! otool -L "$1" | tail -n +2 | awk '{print $1}' | grep -vE '^(/System/Library/Frameworks|/usr/lib)/' || fail "$1 links to a non-Apple library" }
+# What isn't sandboxed may use only these frameworks, and the app nothing for networking.
+only_basic_frameworks() { ! otool -L "$1" | grep -E '/Frameworks/' | grep -vE '/(AppKit|CoreFoundation|CoreGraphics|Foundation|IOKit)\.framework/' || fail "$1 links to an unexpected framework" }
+# Functions that none of the programs may use. The last ones are Swift's names, such as for reading a file or an address.
+never='^ *_(socket|connect|getaddrinfo|system|popen|posix_spawnp?|execl|execle|execlp|execv|execve|execvP|execvp|dlopen|syscall|CFSocket.*|CFStreamCreate.*|nw_.*|CGEvent(Create)?Keyboard.*)$|\$s7Network|10Foundation.*10contentsOf|NSURLSession|NSTask'
 
 # The fan helper, inside the app that sets it up, inside Toggles.
 setup="$app/Contents/Helpers/Fan Helper Setup.app"
@@ -66,7 +70,8 @@ xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Source
 codesign --force --sign - --options runtime --identifier local.toggles.fans "$helper"
 codesign --verify --strict "$helper" || fail "bad helper signature"
 no_foreign_libraries "$helper"
-nm -u "$helper" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|fork|dlopen|fopen|open|unlink|rename|chmod|chown)$|NSURLSession|NSTask|NSFileManager|NSKeyedUnarchiver' && fail "the helper uses something it shouldn't"
+only_basic_frameworks "$helper"
+nm -u "$helper" | grep -E "$never"'|^ *_(dlsym|fork|fopen|open|unlink|rename|chmod|chown)$|NSFileManager|NSKeyedUnarchiver' && fail "the helper uses something it shouldn't"
 cp Fans/Helper/local.toggles.fans.plist Icon/Toggles.icns "$setup/Contents/Resources/"
 xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Fans/Setup/*.swift -o "$setup/Contents/MacOS/Fan Helper Setup"
 cp Fans/Setup/Info.plist "$setup/Contents/"
@@ -78,6 +83,8 @@ plutil -replace FanJobHash -string "$job_hash" "$setup/Contents/Info.plist"
 codesign --force --sign - --options runtime "$setup"
 codesign --verify --strict "$setup" || fail "bad setup signature"
 no_foreign_libraries "$setup/Contents/MacOS/Fan Helper Setup"
+only_basic_frameworks "$setup/Contents/MacOS/Fan Helper Setup"
+nm -u "$setup/Contents/MacOS/Fan Helper Setup" | grep -E "$never" && fail "the setup app uses something it shouldn't"
 
 # The activity helper. Only Toggles can connect to an XPC service inside it.
 service="$app/Contents/XPCServices/local.toggles.activity.xpc"
@@ -88,7 +95,8 @@ cp Activity/Info.plist "$service/Contents/"
 codesign --force --sign - --options runtime "$service"
 codesign --verify --strict "$service" || fail "bad activity helper signature"
 no_foreign_libraries "$activity"
-nm -u "$activity" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|fork|dlopen|fopen|open|unlink|rename|chmod|chown|kill|CGEvent.*|AXUIElement.*)$|NSURLSession|NSTask|NSFileManager|NSKeyedUnarchiver|NSPasteboard|Sec(Item|Keychain)' && fail "the activity helper uses something it shouldn't"
+only_basic_frameworks "$activity"
+nm -u "$activity" | grep -E "$never"'|^ *_(dlsym|fork|fopen|open|unlink|rename|chmod|chown|kill|CGEvent.*|AXUIElement.*)$|NSFileManager|NSKeyedUnarchiver|NSPasteboard|Sec(Item|Keychain)' && fail "the activity helper uses something it shouldn't"
 
 # Signed for this Mac only ("-"), with the hardened runtime (blocks code injection) and the sandbox.
 codesign --force --sign - --options runtime --entitlements Toggles.entitlements "$app"
@@ -99,7 +107,9 @@ codesign -dv "$app" 2>&1 | grep -q 'flags=.*runtime' || fail "hardened runtime i
 ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -convert json -o - - | tr -d '{}' | tr ',' '\n' | sort | paste -sd, -)
 [[ $ents == '"com.apple.security.app-sandbox":true,"com.apple.security.device.serial":true,"com.apple.security.device.usb":true,"com.apple.security.temporary-exception.iokit-user-client-class":["AppleSMCClient"],"com.apple.security.temporary-exception.mach-lookup.global-name":["local.toggles.fans"]' ]] || fail "unexpected entitlements: $ents"
 no_foreign_libraries "$bin"
-nm -u "$bin" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|dlopen|CGEventKeyboard|AXUIElement|CGWindowList|CGDisplay)|NSURLSession|NSTask|NSPasteboard|Sec(Item|Keychain)' && fail "uses something it shouldn't"
+# Swift's own support code uses dlsym here, so that one is allowed. The sandbox applies whatever is called.
+! otool -L "$bin" | grep -E '/(Network|CFNetwork|WebKit|JavaScriptCore|MultipeerConnectivity)\.framework/' || fail "links to a networking framework"
+nm -u "$bin" | grep -E "$never"'|^ *_(AXUIElement|CGWindowList|CGDisplay)|NSPasteboard|Sec(Item|Keychain)' && fail "uses something it shouldn't"
 
 print "Built $app"
 codesign -dvvv "$app" 2>&1 | grep '^CDHash='

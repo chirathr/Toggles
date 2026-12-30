@@ -104,17 +104,25 @@ Auto, so choose Cool again afterwards. Before the helper is first run, the insta
 from the build. That catches damaged or mixed-up files, but not malware already running as you, which could change the
 hashes too.
 
-**Before deleting Toggles**, remove the helper in Settings.
+**Before deleting Toggles**, remove the helper in Settings. If Toggles is already gone, restart the Mac, which gives the fans back
+to macOS, and then run:
+
+    sudo launchctl bootout system/local.toggles.fans
+    sudo rm /Library/LaunchDaemons/local.toggles.fans.plist /Library/PrivilegedHelperTools/local.toggles.fans
 
 How it is kept safe:
 
 - **It takes no instructions.** While Toggles holds a connection open, the fans are on Cool. Otherwise macOS has them.
   Any program on this Mac could open one, but Cool or Auto is all it could choose.
-- **It can write only three settings**: the fan lock, manual or automatic, and a speed between the fan's own limits.
+- **It can write only three settings**: the fan lock, manual or automatic, and a speed. It chooses speeds between the fan's own
+  limits, or 0 for a fan that macOS has back.
 - **It gives the fans back** when Toggles quits or crashes, the Mac sleeps, the sensors stop answering or something else
   insists on controlling the fans. This happens at once, even while it is still taking over. If it fails, or the helper is
-  cut short, macOS restarts it, and giving the fans back is the first thing it does.
-- **It is boxed in**: no network, no writing files, no starting programs, and no reading home folders.
-- **It runs only while it is needed**, and its files belong to the administrator.
+  cut short, macOS restarts it, and giving the fans back is the first thing it does. A fan that can't be given back runs at its
+  highest speed until then.
+- **It refuses chips it doesn't know.** Unless every sensor it follows exists, it never takes the fans. So far that means
+  an M3 Pro.
+- **It is boxed in**: no network, no writing files, no starting programs, and no reading anything in `/Users`.
+- **It runs only while it is needed**, and for about 10 seconds when the Mac starts, and its files belong to the administrator.
 
 Don't use another fan control app at the same time.

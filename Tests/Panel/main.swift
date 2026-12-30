@@ -38,6 +38,12 @@ let scenarios = [
         fans($0, .failed)
         $0.open = [.awake]
     },
+    Scenario(name: "fans-unsupported") { $0.fans.isSupported = false },
+    Scenario(name: "app-was-changed") {
+        $0.fans.wasChanged = true
+        $0.topApps.wasChanged = true
+        $0.open = [.apps]
+    },
     Scenario(name: "wheel-off-fans-starting") {
         $0.wheel.isOn = false
         $0.wheel.linesPerTick = 0
@@ -156,6 +162,7 @@ extension InzoneDriver {
     model.readings.now = Readings(cpu: 52, watts: 8.4, fans: [2321, 2298], memoryUsed: 23.1, memoryTotal: 36, memoryCompressed: 2.1, swapUsed: 0.24, pressure: .normal,
                               battery: MacBattery(percent: 80, pluggedIn: true, health: 91, cycles: 203, chargerWatts: 90, chargerWattsNow: 8))
     model.fans.helperInstalled = true
+    model.fans.isSupported = true
     fans(model, .automatic)
     model.awake.time = .forever
     model.wheel.isOn = true
