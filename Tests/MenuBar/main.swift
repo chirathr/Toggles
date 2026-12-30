@@ -1,5 +1,5 @@
 // Checks that the menu bar is updated once for each change that it shows, and never for anything else.
-// Uses the part of MenuBar.swift that decides this, without putting anything in the real menu bar.
+// Uses BarContent.swift and Watcher.swift, which decide this, without putting anything in the real menu bar.
 import AppKit
 
 /// Lets the main thread do what is waiting for it.

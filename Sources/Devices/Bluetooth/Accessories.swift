@@ -1,7 +1,5 @@
-import Foundation
-
 /// A Bluetooth device with a battery, such as headphones, from any maker. macOS keeps track of these, but mostly shows Apple's.
-struct Accessory: Equatable, Identifiable {
+struct Accessory: Equatable {
     let id: Int
     let name: String
     let percent: Int

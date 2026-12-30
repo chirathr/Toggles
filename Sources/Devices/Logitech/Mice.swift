@@ -2,7 +2,7 @@
 // No system access here, so it can be tested on its own. Every request only reads, with `HIDPP.ask`. Nothing on the mouse is
 // changed: only a `MouseFeature` may do that.
 
-struct Mouse: Equatable, Identifiable {
+struct Mouse: Equatable {
     let slot: UInt8
     var name: String?
     var percent: Int?
@@ -17,7 +17,6 @@ struct Mouse: Equatable, Identifiable {
     fileprivate var nameLength = 0
     fileprivate var nameParts: [Int: [UInt8]] = [:]
 
-    var id: UInt8 { slot }
     /// Says which mouse it is, so use only this to decide what may be changed.
     var currentName: String? { nameIsCurrent ? name : nil }
     init(slot: UInt8) { self.slot = slot }

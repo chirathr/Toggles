@@ -15,7 +15,7 @@ final class TopApps: Feature {
     var showsTen = false { didSet { arrange() } }
     /// While the pointer is over the list, rows stay where they are, so that a click can't land on the wrong app.
     @ObservationIgnored var isPointedAt = false { didSet { if !isPointedAt, oldValue { arrange() } } }
-    private(set) var apps: [AppUsage] = []
+    private var apps: [AppUsage] = []
 
     private let service: String
     private let timers: Timers

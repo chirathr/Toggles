@@ -17,24 +17,25 @@ run_tests() {  # name, then the files it tests
     { $swift "${@:2}" "Tests/$1/main.swift" -o "build/$1-tests" && "build/$1-tests" } > "build/$1.log" 2>&1 &
     pids+=($!)
 }
-for part in Flip Awake Headset; do run_tests $part "Sources/$part.swift"; done
-run_tests Accessories Sources/{Accessories,Device}.swift
-run_tests Usage Sources/AppUsage.swift Activity/UsageCounter.swift
-run_tests Network Sources/NetworkReadings.swift
-run_tests StayActive Sources/{StayActive,Permission,Timers}.swift
-run_tests Settings Sources/{Settings,Awake}.swift
-run_tests Visibility Sources/Visibility.swift
-run_tests Permission Sources/Permission.swift
-run_tests Mice Sources/{Mice,HIDPP}.swift
-feature=(Sources/{Button,MouseFeature,HIDPP,Device,Settings,Awake}.swift)
-run_tests Button $feature
-run_tests Outbox Sources/Outbox.swift $feature
-run_tests Readings Sources/{Readings,SensorMessage}.swift
-run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift
+for part in Flip Awake; do run_tests $part "Sources/Features/$part.swift"; done
+run_tests Headset Sources/Devices/Inzone/Headset.swift
+run_tests Accessories Sources/Devices/{Bluetooth/Accessories,Device}.swift
+run_tests Usage Sources/Features/AppUsage.swift Activity/UsageCounter.swift
+run_tests Network Sources/Features/NetworkReadings.swift
+run_tests StayActive Sources/{Features/StayActive,App/Permission,App/Timers}.swift
+run_tests Settings Sources/{App/Settings,Features/Awake}.swift
+run_tests Visibility Sources/App/Visibility.swift
+run_tests Permission Sources/App/Permission.swift
+run_tests Mice Sources/Devices/Logitech/{Mice,HIDPP}.swift
+feature=(Sources/{Devices/Logitech/{ThumbButton,MouseFeature,HIDPP},Devices/Device,App/Settings,Features/Awake}.swift)
+run_tests ThumbButton $feature
+run_tests Outbox Sources/Devices/Logitech/Outbox.swift $feature
+run_tests Readings Sources/Features/{Readings,SensorMessage}.swift
+run_tests Fans Sources/Features/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift
 run_tests Setup Fans/Setup/Steps.swift
 # The real features, with pretend hardware.
-features=(Sources/*.swift)
-features=(${features:#Sources/main.swift} Tests/Fakes.swift)
+features=(Sources/**/*.swift)
+features=(${features:#Sources/App/main.swift} Tests/Fakes.swift)
 for part in Hidden Features Devices MenuBar; do run_tests $part $features; done
 ok=1
 for pid in $pids; do wait $pid || ok=0; done
@@ -42,7 +43,7 @@ cat build/*.log
 (( ok )) || fail "tests failed"
 
 print "Building..."
-$swift -target "$(uname -m)-apple-macos15.0" Sources/*.swift -o "$bin"
+$swift -target "$(uname -m)-apple-macos15.0" Sources/**/*.swift -o "$bin"
 cp Info.plist "$app/Contents/Info.plist"
 mkdir "$app/Contents/Resources"
 cp Icon/Toggles.icns "$app/Contents/Resources/"
@@ -53,7 +54,7 @@ no_foreign_libraries() { ! otool -L "$1" | tail -n +2 | awk '{print $1}' | grep 
 setup="$app/Contents/Helpers/Fan Helper Setup.app"
 helper="$setup/Contents/Resources/local.toggles.fans"
 mkdir -p "$setup/Contents/"{MacOS,Resources}
-xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Sources/{SensorMessage,SensorChip}.swift Fans/Helper/*.swift -o "$helper"
+xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Sources/Features/{SensorMessage,SensorChip}.swift Fans/Helper/*.swift -o "$helper"
 codesign --force --sign - --options runtime --identifier local.toggles.fans "$helper"
 codesign --verify --strict "$helper" || fail "bad helper signature"
 no_foreign_libraries "$helper"
@@ -74,7 +75,7 @@ no_foreign_libraries "$setup/Contents/MacOS/Fan Helper Setup"
 service="$app/Contents/XPCServices/local.toggles.activity.xpc"
 activity="$service/Contents/MacOS/Toggles Activity"
 mkdir -p "${activity:h}"
-xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Sources/AppUsage.swift Activity/*.swift -o "$activity"
+xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Sources/Features/AppUsage.swift Activity/*.swift -o "$activity"
 cp Activity/Info.plist "$service/Contents/"
 codesign --force --sign - --options runtime "$service"
 codesign --verify --strict "$service" || fail "bad activity helper signature"

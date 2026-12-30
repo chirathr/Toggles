@@ -15,7 +15,7 @@ enum HIDPP {
     enum Tag: UInt8 {
         // Mice.swift
         case findName = 0x1, findBattery = 0x2, nameLength = 0x3, battery = 0x4, namePart1 = 0x5, namePart2 = 0x6, namePart3 = 0x7
-        // Button.swift
+        // ThumbButton.swift
         case thumbButton = 0xB, thumbStatus = 0xC
         // For new features: rename one of these.
         case free8 = 0x8, free9 = 0x9, freeA = 0xA, freeD = 0xD, freeE = 0xE, freeF = 0xF

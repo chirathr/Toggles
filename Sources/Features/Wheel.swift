@@ -11,7 +11,7 @@ protocol ScrollEvents {
 }
 
 /// Receives scroll events from macOS and passes them through Flip.swift.
-/// This is the only part that needs the permission. It asks for scroll events and nothing else.
+/// It needs the permission for this, and asks for scroll events and nothing else.
 @MainActor
 final class Wheel: ScrollEvents {
     /// 0 to 10. See Flip.swift.

@@ -34,7 +34,7 @@ final class Sensors: SensorReader {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     }
 
-    /// Calls back when macOS says the memory pressure has changed, so it never has to be polled either.
+    /// Calls back when macOS says the memory pressure has changed, so that it needs no timer while the panel is closed.
     func watchPressure(_ changed: @escaping @MainActor () -> Void) {
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
         source.setEventHandler { MainActor.assumeIsolated { changed() } }

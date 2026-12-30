@@ -96,7 +96,7 @@ icanhazip.com for the public address.
 
 - **It idles when it can.** With the panel open, readings update every second. With it closed, only the numbers in the
   menu bar are read, about every 10 seconds, and changes under 2° or 1 W are ignored so that it is drawn less often. macOS
-  announces battery and memory pressure changes, so those are never polled. With the screen off, or nothing in the menu
+  announces battery and memory pressure changes, so those don't need a timer. With the screen off, or nothing in the menu
   bar that needs reading, the readings stop.
 - **The battery** in the menu bar is green, or red at 20% and below. A bolt means charging, with the time until full.
   A plug means plugged in but holding, such as at an 80% limit. On battery, it shows the time left.
@@ -178,46 +178,83 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 - `build.sh` refuses to produce an app that has unexpected entitlements, non-Apple libraries, or calls to a list of
   sensitive functions. That list is a safety net against mistakes, not a proof.
 
+## How it fits together
+
+- **`Model`** creates everything and passes on events: the app starts, something else can be seen, a second has passed, the Mac woke,
+  the app quits. It also keeps which parts of the panel are open.
+- **A `Feature`** is one part of Toggles, such as the wheel or Top apps. It keeps its own state and settings, and doesn't know the others.
+- **`Visibility`** says what can be seen: the menu bar, the panel, and which parts of it are open. Every feature is told when that
+  changes, and has to say what it does while hidden.
+- **`DeviceCenter`** is the feature for devices. It joins what its drivers know into one list, without knowing any device itself.
+- **A driver** knows one family of devices. It describes each device as data (name, battery, switches, problem), and changes what the
+  user changes. The part that really talks to the hardware is separate, so that tests can use a pretend one.
+- **The panel and the menu bar** draw what the features say, and call them when something is clicked.
+
 ## Layout
 
-| File in `Sources` | What it does |
+`Sources/App`: starting up, and what everything else uses.
+
+| File | What it does |
 |---|---|
+| `main.swift` | Starting up |
+| `Model.swift` | Creates the features, and tells all of them what happens (tested) |
+| `Feature.swift` | What every feature is told |
+| `Visibility.swift` | What can be seen, so that nothing else has to work (tested) |
+| `Settings.swift` | Everything that is remembered (tested) |
+| `Permission.swift` | Checks and asks for the two permissions, and says when one is given (tested) |
+| `Timers.swift` | Starts timers, or lets tests do without waiting |
+
+`Sources/Features`: everything except devices. The state of a feature, and when it works, are in `<Name>Feature.swift`, or else in
+`TopApps.swift` and `NetworkWatch.swift`.
+
+| File | What it does |
+|---|---|
+| `WheelFeature.swift` | The mouse wheel (tested) |
+| `Wheel.swift` | Gets scroll events from macOS, which needs the permission |
 | `Flip.swift` | Reverses one scroll event (tested) |
-| `HIDPP.swift` | Builds and reads all messages to and from Logitech mice (tested) |
-| `Mice.swift` | Names, batteries and connections of mice on the receiver. Only asks (tested) |
-| `MouseModel.swift` | The table of Logitech mice that can be changed, and their features (tested) |
-| `MouseFeature.swift` | What such a feature has to do, and how it finds its place on a mouse (tested) |
-| `Button.swift` | The first feature: the thumb button (tested) |
+| `AwakeFeature.swift` | Keep Mac awake and Stay active (tested) |
+| `Awake.swift` | Keeps the Mac awake (tested) |
+| `StayActive.swift` | Moves the pointer when nobody is there (partly tested) |
+| `ReadingsFeature.swift` | The readings, and which are in the menu bar (tested) |
+| `Readings.swift` | What the sensors said, and how to show it (tested) |
+| `Sensors.swift` | Reads temperature, power, fans, memory and the Mac's battery |
+| `SensorMessage.swift`, `SensorChip.swift` | Talk to the sensor chip. Also part of the fan helper (tested) |
+| `FanFeature.swift` | Auto or Cool (tested) |
+| `FanLink.swift` | Holds the connection to the fan helper |
+| `TopApps.swift`, `AppUsage.swift` | The apps using the most. `AppUsage.swift` is also part of the helper for it (partly tested) |
+| `NetworkWatch.swift`, `NetworkReadings.swift` | Network speeds and address (partly tested) |
+| `LoginFeature.swift` | Start at login (tested) |
+
+`Sources/Devices`: the list of devices, and a folder for each family.
+
+| File | What it does |
+|---|---|
 | `Device.swift` | What the panel shows about any device: its battery, controls and problem (tested) |
 | `DeviceCenter.swift` | Joins the devices of all drivers into one list, and says what a driver has to do (tested) |
-| `LogitechDriver.swift`, `BluetoothBatteryDriver.swift`, `InzoneDriver.swift` | One family of devices each (tested) |
-| `Accessories.swift`, `AccessoryWatch.swift` | What macOS says about Bluetooth devices and their batteries (partly tested) |
-| `Awake.swift` | Keeps the Mac awake (tested) |
-| `Readings.swift` | What the sensors said, and how to show it (tested) |
-| `SensorMessage.swift`, `SensorChip.swift` | Talk to the sensor chip (tested) |
-| `FanLink.swift` | Holds the connection to the fan helper |
-| `Sensors.swift` | Reads temperature, power, fans, memory and the Mac's battery |
-| `Wheel.swift` | Gets scroll events from macOS. The only part that uses the permission |
-| `Receiver.swift` | Talks to the USB receiver |
-| `BluetoothMouse.swift` | Talks to a mouse from that table over Bluetooth |
-| `Headset.swift` | What an INZONE headset says about its battery and volume (tested) |
-| `HeadsetLink.swift` | Talks to the headset's USB dongle |
-| `Outbox.swift` | Sends messages over Bluetooth one at a time, and again if needed (tested) |
-| `AppUsage.swift`, `TopApps.swift` | The apps using the most (partly tested) |
-| `NetworkReadings.swift`, `NetworkWatch.swift` | Network speeds and address (partly tested) |
-| `StayActive.swift` | Moves the pointer when nobody is there (partly tested) |
-| `Settings.swift` | Everything that is remembered (tested) |
-| `Visibility.swift` | What can be seen, so that nothing else has to work (tested) |
-| `Permission.swift` | Checks and asks for the two permissions, and says when one is given (tested) |
-| `Feature.swift` | What every feature is told: the app starts, something else can be seen, a second has passed, the Mac woke, the app quits |
-| `WheelFeature.swift`, `AwakeFeature.swift`, `FanFeature.swift`, `ReadingsFeature.swift`, `LoginFeature.swift` | One feature each: its state, its settings, and when it works (tested) |
-| `Model.swift` | Creates the features, and tells all of them what happens (tested) |
-| `Timers.swift` | Starts timers, or lets tests do without waiting |
+| `Logitech/LogitechDriver.swift` | Mice on a Logitech receiver, and what can be changed on some of them (tested) |
+| `Logitech/HIDPP.swift` | Builds and reads all messages to and from Logitech mice (tested) |
+| `Logitech/Mice.swift` | Names, batteries and connections of mice on the receiver. Only asks (tested) |
+| `Logitech/MouseModel.swift` | The table of Logitech mice that can be changed, and their features (tested) |
+| `Logitech/MouseFeature.swift` | What such a feature has to do, and how it finds its place on a mouse (tested) |
+| `Logitech/ThumbButton.swift` | The first feature: the thumb button (tested) |
+| `Logitech/Receiver.swift` | Talks to the USB receiver |
+| `Logitech/BluetoothMouse.swift` | Talks to a mouse from that table over Bluetooth |
+| `Logitech/Outbox.swift` | Sends messages over Bluetooth one at a time, and again if needed (tested) |
+| `Inzone/InzoneDriver.swift` | The Sony INZONE headset (tested) |
+| `Inzone/Headset.swift` | What the headset says about its battery and volume (tested) |
+| `Inzone/HeadsetLink.swift` | Talks to the headset's USB dongle |
+| `Bluetooth/BluetoothBatteryDriver.swift` | Bluetooth devices from any maker (tested) |
+| `Bluetooth/Accessories.swift`, `Bluetooth/AccessoryWatch.swift` | What macOS says about them and their batteries (partly tested) |
+
+`Sources/Panel`: everything that is drawn.
+
+| File | What it does |
+|---|---|
+| `Panel.swift` | The panel, and the order of its parts |
+| `PanelRows.swift`, `PanelLists.swift` | The rows at the top, and what the sections show |
+| `PanelPieces.swift` | The pieces that they are built from, such as a row, a switch and a warning |
 | `BarContent.swift`, `Watcher.swift` | What the menu bar shows, and updating it only when that changes (tested) |
 | `MenuBar.swift`, `Icon.swift` | The menu bar items and their pictures |
-| `Panel.swift`, `PanelRows.swift`, `PanelLists.swift` | The panel: its order, the rows at the top, and what the sections show |
-| `PanelPieces.swift` | The pieces that they are built from, such as a row, a switch and a warning |
-| `main.swift` | Starting up |
 
 `Activity` holds the helper for Top apps: `UsageCounter.swift` adds up what each app uses (tested), and `main.swift` runs it.
 `Fans/Helper` holds the fan helper: `FanControl.swift` decides (tested), `FanWriter.swift` writes (tested), and `main.swift` runs
@@ -234,7 +271,7 @@ A family of devices is one new driver, and one line for it. The panel shows what
 
 1. **Find out how the device talks**, and whether the sandbox allows that. USB and serial devices are allowed. Don't add
    entitlements: `build.sh` refuses them.
-2. **Write `Sources/<Family>Driver.swift`**, with an `@Observable` class that is a `DeviceDriver`. `InzoneDriver.swift` is the
+2. **Write `Sources/Devices/<Family>/<Family>Driver.swift`**, with an `@Observable` class that is a `DeviceDriver`. `InzoneDriver.swift` is the
    shortest example.
    - Do nothing while hidden: open, watch or ask only when `visibilityChanged` says that Devices can be seen, and stop when it can't.
    - Fill `devices` with what it knows. Leave `product` nil if you don't know the numbers.
@@ -244,7 +281,7 @@ A family of devices is one new driver, and one line for it. The panel shows what
    that change the device apart from those that only ask, and send them only from there.
 4. **Add the driver** to the list in `DeviceCenter.swift`.
 5. **Test it** in `Tests/Devices`, with a pretend connection that is passed to the driver's `init`. Give what the device says a file
-   and tests of its own if there is much of it, as in `Headset.swift`.
+   and tests of its own if there is much of it, as in `Headset.swift`, and add those tests to `build.sh`.
 6. Run `./build.sh`, and then `./install.sh`.
 
 A new control on a device that is already known needs only steps 3, 5 and 6, in its own driver. If it has to be remembered, add it
@@ -254,13 +291,13 @@ to `Settings.swift` as well.
 
 1. **Find it** in Logitech's HID++ documentation: the number of the feature, and its functions.
 2. **Take two tags** in `HIDPP.swift`, by renaming free ones. They tell the replies apart.
-3. **Write `Sources/<Name>.swift`**, with a struct that is a `MouseFeature`. `Button.swift` is an example. `MouseLookup` finds the feature
+3. **Write `Sources/Devices/Logitech/<Name>.swift`**, with a struct that is a `MouseFeature`. `ThumbButton.swift` is an example. `MouseLookup` finds the feature
    on each mouse, and says when a mouse has to be set up again.
    - Use `HIDPP.ask` for what only reads, and `HIDPP.change` for the rest.
    - `release` has to put back everything that it has changed.
 4. **Add it to the table** in `MouseModel.swift`, for each model that has it. No other mouse is ever sent its messages.
 5. **If it has to be remembered**, add it to `Settings.swift`.
-6. **Test it** as in `Tests/Button`. `Tests/Devices` already checks that no two features share a tag.
+6. **Test it** as in `Tests/ThumbButton`, and add the test to `build.sh`. `Tests/Devices` already checks that no two features share a tag.
 
 The driver and the panel need no change, on the receiver or over Bluetooth.
 
@@ -268,7 +305,7 @@ The driver and the panel need no change, on the receiver or over Bluetooth.
 
 For anything that isn't a device:
 
-1. **Write `Sources/<Name>Feature.swift`**, with an `@Observable` class that is a `Feature`. In `visibilityChanged`, say what it does
+1. **Write `Sources/Features/<Name>Feature.swift`**, with an `@Observable` class that is a `Feature`. In `visibilityChanged`, say what it does
    while it can't be seen, which should be nothing. Use `secondPassed` rather than a timer of its own.
 2. **Create it in `Model.swift`**, and add it to `features` there, or it is never told anything.
 3. **Show it**: a row in `PanelRows.swift` or a section in `PanelLists.swift`, and its place in `Panel.swift`. Something that opens
