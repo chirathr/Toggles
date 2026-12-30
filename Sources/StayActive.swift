@@ -34,7 +34,9 @@ final class StayActive {
     func start(_ new: StayActiveTime) {
         stop()
         time = new
-        if new != .off { wait(for: new.pause()) }
+        guard new != .off else { return }
+        let pause = new.pause()
+        wait(Self.remaining(of: pause, idle: Self.idle) ?? 1, of: pause)
     }
 
     func stop() {
@@ -47,13 +49,14 @@ final class StayActive {
 
     private static var idle: Double { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
 
-    private func wait(for pause: Double, atLeast seconds: Double? = nil) {
-        let next = Timer(timeInterval: seconds ?? Self.remaining(of: pause, idle: Self.idle) ?? 1, repeats: false) { [weak self] _ in
+    private func wait(_ seconds: Double, of pause: Double) {
+        let next = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if let more = Self.remaining(of: pause, idle: Self.idle) { return self.wait(for: pause, atLeast: more) }
-                self.nudge()
-                self.wait(for: self.time.pause(), atLeast: nil)
+                if let more = Self.remaining(of: pause, idle: Self.idle) { return self.wait(more, of: pause) }
+                if Self.isAllowed { self.nudge() } else { self.onResult(false) }
+                let pause = self.time.pause()
+                self.wait(pause, of: pause)  // all of it, even if that didn't work
             }
         }
         next.tolerance = 2
