@@ -8,7 +8,7 @@ protocol HeadsetPort: AnyObject {
     func close()
 }
 
-/// The serial port of a Sony INZONE dongle, whose switch must be on PC. Open only while the panel is, so it costs nothing otherwise.
+/// The serial port of a Sony INZONE dongle, whose switch must be on PC. Open only while Devices can be seen, so it costs nothing otherwise.
 @MainActor
 final class HeadsetLink: HeadsetPort {
     /// Nil when there is no dongle, or the headset is off.

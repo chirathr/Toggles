@@ -125,52 +125,73 @@ MainActor.assumeIsolated {
         check(!without.model.fans.isCool && without.fans.state == .automatic && !store.settings.coolFans, "starting without the helper turns Cool off")
     }
 
-    // MARK: Devices
+    // MARK: Devices. How their lists are joined is tested in Devices
+    @MainActor func setThumb(_ mac: FakeMac, on: Bool) {
+        guard let mouse = mac.model.devices.devices.first(where: { !$0.controls.isEmpty }) else { return check(false, "there is a mouse with a thumb button") }
+        var thumb = mouse.controls[0]
+        thumb.kind = .switch(on)
+        mac.model.devices.set(thumb, of: mouse)
+    }
     do {
         let mac = FakeMac(store.settings), devices = mac.model.devices
         check(mac.receiver.starts == 1 && mac.bluetooth.starts == 1 && mac.bluetooth.uses == [true], "the receiver and Bluetooth start, for the thumb button")
         mac.receiver.connectMaster()
-        check(devices.receiverMice.map(\.name) == ["MX Master 3S"] && mac.receiver.buttonIsOurs == true, "an MX Master gets its thumb button")
+        check(devices.devices.map(\.name) == ["MX Master 3S"] && devices.devices[0].controls.map(\.kind) == [.switch(true)] && mac.receiver.buttonIsOurs == true,
+              "an MX Master gets its thumb button")
         mac.receiver.sent = []
         mac.wake()
         check(mac.receiver.sent.contains { $0[3] == 0x0B }, "it is set up again after the Mac has slept")
         mac.quit()
         check(mac.receiver.buttonIsOurs == false, "quitting gives the button back")
-        devices.setThumb(on: false)
+        setThumb(mac, on: false)
+        check(devices.devices[0].controls.map(\.kind) == [.switch(false)], "it can be turned off")
         mac.receiver.sent = []
         mac.quit()
         check(mac.receiver.sent.isEmpty && mac.bluetooth.uses.last == false, "nothing to give back once it is off")
         mac.receiver.onDisconnect()
-        check(devices.receiverMice.allSatisfy { !$0.connected }, "a receiver that is unplugged takes its mice along")
+        check(devices.devices.map(\.isReachable) == [false] && devices.devices[0].detail == "Asleep or off" && devices.devices[0].controls.isEmpty, "a receiver that is unplugged takes its mice along")
 
         let next = FakeMac(store.settings)
         next.receiver.connectMaster()
-        check(!next.model.devices.thumbOn && next.bluetooth.uses == [false] && next.receiver.buttonIsOurs == nil, "off is remembered, and the mouse is left alone")
-        next.model.devices.setThumb(on: true)
+        check(!next.logitech.thumbOn && next.bluetooth.uses == [false] && next.receiver.buttonIsOurs == nil, "off is remembered, and the mouse is left alone")
+        setThumb(next, on: true)
         check(store.settings.thumbOn && next.receiver.sent.contains { $0[3] == 0x0B }, "until it is on again")
     }
     do {
         let mac = FakeMac(store.settings), devices = mac.model.devices
+        mac.accessories.list = [Accessory(id: 1, name: "MX Master 3S", percent: 55, charging: false, detail: nil, symbol: "computermouse.fill")]
         mac.bluetooth.state = .needsPermission
-        devices.allowBluetoothMouse()
-        check(devices.bluetoothMouse == .needsPermission && mac.inputMonitoring.requests == 1, "over Bluetooth, the thumb button asks for its own permission")
+        check(devices.devices.isEmpty && devices.alert == .problem("Needs permission"), "over Bluetooth, the thumb button needs its own permission, which the closed row says")
+        mac.model.panelOpened()
+        check(devices.devices.count == 1 && devices.devices[0].problem?.button == "Allow…", "and so does the mouse, once macOS lists it")
+        devices.solveProblem(of: devices.devices[0])
+        check(devices.alert == .problem("Needs permission") && mac.inputMonitoring.requests == 1, "its button asks for it")
+        mac.model.panelClosed()
         let uses = mac.bluetooth.uses.count
         mac.inputMonitoring.permission.granted()
-        check(mac.bluetooth.uses.count == uses + 1, "and starts once it is given")
+        check(mac.bluetooth.uses.count == uses + 1, "and the thumb button starts once it is given")
         mac.model.panelOpened()
         check(mac.bluetooth.uses.count == uses + 2, "or when the panel opens")
+        setThumb(mac, on: false)
+        check(devices.devices[0].problem == nil && devices.alert == nil && devices.devices[0].controls.count == 1, "turned off, it needs nothing")
+        setThumb(mac, on: true)
         mac.bluetooth.state = .ready
-        check(mac.bluetooth.sent.count == 2, "then the mouse is set up")
+        check(mac.bluetooth.sent.count == 2 && devices.devices[0].problem == nil, "then the mouse is set up")
+        mac.bluetooth.state = .failed
+        check(devices.devices[0].problem != nil && devices.devices[0].problem?.button == nil && devices.alert == nil, "a failure is shown, but not in the closed row")
 
         mac.accessories.list = [Accessory(id: 1, name: "Keyboard", percent: 5, charging: false, detail: nil, symbol: "keyboard")]
         mac.accessories.changed!()
-        check(devices.accessories == mac.accessories.list, "a new accessory is listed")
+        check(devices.devices == mac.accessories.list.map(\.device), "a new accessory is listed")
         var headset = Headset()
-        _ = headset.handle([0x04, 0xFF, 11, 0, 0x96, 0xC3, 0x14, 0x04, 0x10, 2, 0, 0, 70, 0])
+        _ = headset.handle([0x04, 0xFF, 11, 0, 0x96, 0xC3, 0x14, 0x04, 0x10, 2, 0, 0, 10, 0])
         mac.headset.onChange(headset)
-        check(devices.headset?.percent == 70, "and so is the headset")
+        check(devices.devices.map(\.name) == ["Keyboard", "Sony INZONE"] && devices.devices[1].battery.percent == 10, "and so is the headset")
+        mac.accessories.list = []
+        mac.accessories.changed!()
+        check(devices.alert == nil, "the closed row doesn't warn about the headset, because nobody asks it any more")
         mac.headset.onChange(nil)
-        check(devices.headset == nil, "until it has gone")
+        check(devices.devices.isEmpty, "until it has gone")
     }
 
     // MARK: Menu bar and login

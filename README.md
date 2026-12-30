@@ -185,7 +185,10 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Flip.swift` | Reverses one scroll event (tested) |
 | `Button.swift` | Thumb button messages (tested) |
 | `Mice.swift` | Names, batteries and connections of mice on the receiver (tested) |
-| `Accessories.swift`, `AccessoryWatch.swift` | Bluetooth devices and their batteries (partly tested) |
+| `Device.swift` | What the panel shows about any device: its battery, controls and problem (tested) |
+| `DeviceCenter.swift` | Joins the devices of all drivers into one list, and says what a driver has to do (tested) |
+| `LogitechDriver.swift`, `BluetoothBatteryDriver.swift`, `InzoneDriver.swift` | One family of devices each (tested) |
+| `Accessories.swift`, `AccessoryWatch.swift` | What macOS says about Bluetooth devices and their batteries (partly tested) |
 | `Awake.swift` | Keeps the Mac awake (tested) |
 | `Readings.swift` | What the sensors said, and how to show it (tested) |
 | `SensorMessage.swift`, `SensorChip.swift` | Talk to the sensor chip (tested) |
@@ -204,7 +207,7 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Visibility.swift` | What can be seen, so that nothing else has to work (tested) |
 | `Permission.swift` | Checks and asks for the two permissions, and says when one is given (tested) |
 | `Feature.swift` | What every feature is told: the app starts, something else can be seen, a second has passed, the Mac woke, the app quits |
-| `WheelFeature.swift`, `AwakeFeature.swift`, `FanFeature.swift`, `ReadingsFeature.swift`, `LoginFeature.swift`, `DeviceCenter.swift` | One feature each: its state, its settings, and when it works (tested) |
+| `WheelFeature.swift`, `AwakeFeature.swift`, `FanFeature.swift`, `ReadingsFeature.swift`, `LoginFeature.swift` | One feature each: its state, its settings, and when it works (tested) |
 | `Model.swift` | Creates the features, and tells all of them what happens (tested) |
 | `Timers.swift` | Starts timers, or lets tests do without waiting |
 | `BarContent.swift`, `Watcher.swift` | What the menu bar shows, and updating it only when that changes (tested) |
@@ -218,6 +221,41 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 it. `Fans/Setup` installs and removes it (tested, except as an administrator).
 `Icon/make.swift` draws the app icon, `Icon/Toggles.icns`.
 
-`build.sh` runs the tests in `Tests`. Three of them, `Hidden`, `Features` and `MenuBar`, run the real features with the pretend hardware in
+`build.sh` runs the tests in `Tests`. Four of them, `Hidden`, `Features`, `Devices` and `MenuBar`, run the real features with the pretend hardware in
 `Fakes.swift`. `Tests/pictures.sh <folder>` is separate, because it needs a screen: it draws the panel with made-up data until each
 picture is the same twice in a row, and with `--compare <reference folder> <folder>` it names each picture that differs from an earlier run.
+
+## Adding a device
+
+A family of devices is one new driver, and one line for it. The panel shows whatever the driver says, so it needs no change.
+
+1. **Find out how the device talks**, and whether the sandbox allows that. USB and serial devices are allowed. Don't add
+   entitlements: `build.sh` refuses them.
+2. **Write `Sources/<Family>Driver.swift`**, with an `@Observable` class that is a `DeviceDriver`. `InzoneDriver.swift` is the
+   shortest example.
+   - Do nothing while hidden: open, watch or ask only when `visibilityChanged` says that Devices can be seen, and stop when it can't.
+   - Fill `devices` with what it knows. Leave `product` nil if you don't know the numbers.
+   - If macOS already lists the device, set `isAddition`. Then your controls and problem are added to its row.
+   - If its battery is read only while Devices is open, set `isAlwaysCurrent` to false.
+3. **For something that can be changed**, add a `DeviceControl` (a switch, choice or slider) and do it in `set(_:of:)`. Keep messages
+   that change the device apart from those that only ask, and send them only from there.
+4. **Add the driver** to the list in `DeviceCenter.swift`.
+5. **Test it** in `Tests/Devices`, with a pretend connection that is passed to the driver's `init`. Give what the device says a file
+   and tests of its own if there is much of it, as in `Headset.swift`.
+6. Run `./build.sh`, and then `./install.sh`.
+
+A new control on a device that is already known needs only steps 3, 5 and 6, in its own driver. If it has to be remembered, add it
+to `Settings.swift` as well.
+
+## Adding a feature
+
+For anything that isn't a device:
+
+1. **Write `Sources/<Name>Feature.swift`**, with an `@Observable` class that is a `Feature`. In `visibilityChanged`, say what it does
+   while it can't be seen, which should be nothing. Use `secondPassed` rather than a timer of its own.
+2. **Create it in `Model.swift`**, and add it to `features` there, or it is never told anything.
+3. **Show it**: a row in `PanelRows.swift` or a section in `PanelLists.swift`, and its place in `Panel.swift`. Something that opens
+   also needs a `PanelPart` in `Visibility.swift`.
+4. **If it remembers something**, add that to `Settings.swift`. If it needs a permission, use one from `Permission.swift`.
+5. **Test it** in `Tests/Features`, and in `Tests/Hidden` that it rests. Add it to `FakeMac` in `Tests/Fakes.swift`, with pretend hardware.
+6. Add a picture of it to `Tests/Panel`, and compare the others with `Tests/pictures.sh`.

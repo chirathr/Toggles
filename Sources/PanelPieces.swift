@@ -122,14 +122,17 @@ struct Heading: View {
 }
 
 struct Warning: View {
-    let text: String
+    let text: String, button: String?, press: () -> Void
 
-    init(_ text: String) { self.text = text }
+    init(_ text: String, button: String? = nil, press: @escaping () -> Void = {}) { (self.text, self.button, self.press) = (text, button, press) }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: PanelGrid.iconGap) {
-            RowIcon("exclamationmark.triangle.fill", color: .orange)
-            Text(text).font(.system(size: 10.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: PanelGrid.iconGap) {
+                RowIcon("exclamationmark.triangle.fill", color: .orange)
+                Text(text).font(.system(size: 10.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            if let button { Button(button, action: press).controlSize(.small).indented() }
         }
     }
 }

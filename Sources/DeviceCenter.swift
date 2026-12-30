@@ -1,148 +1,93 @@
-import AppKit
-import Observation
+/// Knows one family of devices, or one place where devices are found. Works only as much as `visibilityChanged` allows.
+///
+/// Drivers are @Observable, so the list is redrawn when their devices change. Setting the same ones again redraws nothing (tested).
+@MainActor
+protocol DeviceDriver: Feature {
+    var devices: [Device] { get }
+    /// The user has changed this control, which already has the new value. Show it in `devices` at once.
+    func set(_ control: DeviceControl, of id: Device.ID)
+    /// The user has clicked the button of the device's problem.
+    func solveProblem(of id: Device.ID)
+}
 
-/// Mice on the Logitech receiver, the MX Master's thumb button, Bluetooth devices and the INZONE headset.
-@MainActor @Observable
+extension DeviceDriver {
+    func set(_ control: DeviceControl, of id: Device.ID) {}
+    func solveProblem(of id: Device.ID) {}
+}
+
+/// All devices from all drivers, as one list. Knows none of them itself.
+@MainActor
 final class DeviceCenter: Feature {
-    private(set) var mice = Mice()
-    private(set) var accessories: [Accessory] = []
-    private(set) var headset: Headset?
-    private(set) var bluetoothMouse = BluetoothMouse.State.none
-    private(set) var thumbOn: Bool
+    /// What needs attention while Devices is closed.
+    enum Alert: Equatable { case problem(String), lowBattery(String) }
 
-    private let settings: Settings
-    private let permission: Permission
-    private let receiver: any ReceiverLink
-    private let bluetooth: any BluetoothMouseLink
-    private let headsetLink: any HeadsetPort
-    private let accessoryWatch: any AccessorySource
-    private var button = ThumbButton()
-    private var visibility = Visibility()
+    private typealias Part = (driver: any DeviceDriver, device: Device)
 
-    init(settings: Settings, permission: Permission = .inputMonitoring, receiver: any ReceiverLink = Receiver(), bluetooth: any BluetoothMouseLink = BluetoothMouse(),
-         headset: any HeadsetPort = HeadsetLink(), accessories: any AccessorySource = AccessoryWatch()) {
-        self.settings = settings
-        self.permission = permission
-        self.receiver = receiver
-        self.bluetooth = bluetooth
-        headsetLink = headset
-        accessoryWatch = accessories
-        thumbOn = settings.thumbOn
+    /// Their devices are listed in this order.
+    let drivers: [any DeviceDriver]
+
+    /// To add a family of devices, add its driver here.
+    convenience init(settings: Settings) {
+        self.init(drivers: [
+            LogitechDriver(settings: settings),
+            BluetoothBatteryDriver(),
+            InzoneDriver(),
+        ])
     }
 
-    func start() {
-        receiver.onConnect = { [weak self] in self?.setUpMice() }
-        receiver.onDisconnect = { [weak self] in self?.mice.disconnectAll() }
-        receiver.onReport = { [weak self] in self?.handle($0) }
-        receiver.start()
+    init(drivers: [any DeviceDriver]) { self.drivers = drivers }
 
-        bluetooth.onChange = { [weak self] state in
-            self?.bluetoothMouse = state
-            self?.updateButton()
-            if state == .ready { self?.permission.granted() } else if state == .needsPermission { self?.waitForBluetoothMouse() }
-        }
-        bluetooth.onReport = { [weak self] in self?.handleButton($0) }
-        bluetooth.use(thumbOn)
-        bluetooth.start()
+    func start() { drivers.forEach { $0.start() } }
+    func visibilityChanged(from old: Visibility, to now: Visibility) { drivers.forEach { $0.visibilityChanged(from: old, to: now) } }
+    func secondPassed() { drivers.forEach { $0.secondPassed() } }
+    func macWoke() { drivers.forEach { $0.macWoke() } }
+    func appQuits() { drivers.forEach { $0.appQuits() } }
 
-        headsetLink.onChange = { [weak self] now in if self?.headset != now { self?.headset = now } }
-    }
-
-    /// The thumb button works all the time, and the headset only while Devices can be seen. Accessories are needed
-    /// even with Devices closed, because its row warns about low batteries.
-    func visibilityChanged(from old: Visibility, to now: Visibility) {
-        visibility = now
-        if now.justOpened(since: old) {
-            readAccessories()
-            accessoryWatch.watch { [weak self] in self?.readAccessories() }
-            if bluetoothMouse == .needsPermission || bluetoothMouse == .failed { bluetooth.use(thumbOn) }
-            refreshMice()
-        } else if !now.panelOpen, old.panelOpen {
-            accessoryWatch.stop()
-        }
-        if !now.shows(.devices) { headsetLink.close() } else if !old.shows(.devices) { headsetLink.refresh() }
-    }
-
-    func secondPassed() {
-        if visibility.shows(.devices) { headsetLink.refresh() }
-    }
-
-    func macWoke() { setUpMice() }
-
-    func appQuits() {
-        if thumbOn { perform(button.release()) }
-    }
-
-    // MARK: Thumb button and mice
-
-    func setThumb(on: Bool) {
-        thumbOn = on
-        settings.thumbOn = on
-        if !on {
-            perform(button.release())
-            button = ThumbButton()
-        }
-        bluetooth.use(on)
-        updateButton()
-    }
-
-    private func setUpMice() {
-        refreshMice()
-        if thumbOn { perform(button.setUpAgain()) }
-    }
-
-    private func refreshMice() {
-        for slot in Mice.slots { mice.refresh(slot: slot).forEach(receiver.send) }
-    }
-
-    private func handle(_ report: [UInt8]) {
-        var updated = mice
-        updated.handle(report).forEach(receiver.send)
-        if updated != mice { mice = updated }  // redraw only when something changed
-        updateButton()
-        // The receiver calls itself the same as a mouse on Bluetooth, so leave out what it says itself.
-        if report.count > 1, Mice.slots.contains(report[1]) { handleButton(report) }
-    }
-
-    private func handleButton(_ report: [UInt8]) {
-        if thumbOn { perform(button.handle(report)) }
-    }
-
-    /// Tells the thumb button logic which mice there are, on the receiver and by Bluetooth.
-    private func updateButton() {
-        let slots = mice.thumbButtonSlots.union(bluetooth.state == .ready ? [BluetoothMouse.slot] : [])
-        if thumbOn, slots != button.slots { perform(button.use(slots: slots)) }
-    }
-
-    func allowBluetoothMouse() {
-        waitForBluetoothMouse()
-        permission.request()
-    }
-
-    private func waitForBluetoothMouse() {
-        permission.wait(self) { [weak self] in
-            if let self, self.bluetoothMouse == .needsPermission { self.bluetooth.use(self.thumbOn) }
-        }
-    }
-
-    /// Mice on the receiver, without those that are now connected by Bluetooth instead.
-    var receiverMice: [Mouse] {
-        mice.known.filter { mouse in
-            mouse.connected || !accessories.contains { $0.name.lowercased().hasPrefix((mouse.name ?? "").lowercased()) }
-        }
-    }
-
-    private func readAccessories() {
-        let now = accessoryWatch.read()
-        if now != accessories { accessories = now }
-    }
-
-    private func perform(_ actions: [Action]) {
-        for action in actions {
-            switch action {
-            case .send(let bytes): bytes[1] == BluetoothMouse.slot ? bluetooth.send(bytes) : receiver.send(bytes)
-            case .showMissionControl: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Mission Control.app"))
+    var devices: [Device] {
+        let all = parts
+        return all.filter { !$0.device.isAddition && !isElsewhere($0, all) }.map { part in
+            additions(to: part, all).reduce(into: part.device) { whole, more in
+                whole.controls += more.device.controls
+                whole.problem = whole.problem ?? more.device.problem
             }
+        }
+    }
+
+    /// Problems come first, also of a device that can't be listed yet. Then the lowest battery.
+    var alert: Alert? {
+        if let problem = parts.lazy.compactMap(\.device.problem?.summary).first { return .problem(problem) }
+        let low = devices.filter { $0.isReachable && $0.battery.isAlwaysCurrent && $0.battery.isLow }
+        return low.min { $0.battery.percent! < $1.battery.percent! }.map { .lowBattery("\($0.name) \($0.battery.percent!)%") }
+    }
+
+    /// `control` is one of the device's own, with a new value.
+    func set(_ control: DeviceControl, of device: Device) {
+        guard let part = parts(of: device).first(where: { $0.device.controls.contains { $0.id == control.id } }), !part.device.controls.contains(control) else { return }
+        part.driver.set(control, of: part.device.id)
+    }
+
+    func solveProblem(of device: Device) {
+        if let part = parts(of: device).first(where: { $0.device.problem != nil }) { part.driver.solveProblem(of: part.device.id) }
+    }
+
+    // MARK: Joining the lists
+    // Only between drivers. Each one knows its own devices, which can really be two of the same model.
+
+    private var parts: [Part] { drivers.flatMap { driver in driver.devices.map { (driver, $0) } } }
+
+    private func parts(of device: Device) -> [Part] {
+        let all = parts
+        return all.first { $0.device.id == device.id }.map { [$0] + additions(to: $0, all) } ?? []
+    }
+
+    private func additions(to part: Part, _ all: [Part]) -> [Part] {
+        all.filter { $0.device.isAddition && $0.driver !== part.driver && $0.device.isSameModel(as: part.device) }
+    }
+
+    /// It has moved, such as from a receiver to Bluetooth. If both can be reached, they are two of the same model.
+    private func isElsewhere(_ part: Part, _ all: [Part]) -> Bool {
+        !part.device.isReachable && all.contains {
+            !$0.device.isAddition && $0.device.isReachable && $0.driver !== part.driver && part.device.isSameModel(as: $0.device)
         }
     }
 }

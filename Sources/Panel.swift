@@ -17,7 +17,7 @@ struct Panel: View {
             PanelSection("headphones", "Devices", opening(.devices)) {
                 DevicesSummary(devices: model.devices)
             } content: {
-                DevicesList(devices: model.devices, thumb: opening(.thumb))
+                DevicesList(devices: model.devices) { opening(.device($0.name)) }
             }
             PanelSection("chart.bar.fill", "Top apps", opening(.apps)) { TopAppsList(top: model.topApps) }
             PanelSection("network", "Network", opening(.network)) { NetworkList(network: model.network) }

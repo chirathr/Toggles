@@ -5,6 +5,8 @@ import os
 @MainActor
 protocol BluetoothMouseLink: AnyObject {
     var state: BluetoothMouse.State { get }
+    /// Nil when there is no mouse.
+    var product: Device.Product? { get }
     var onChange: (BluetoothMouse.State) -> Void { get set }
     var onReport: ([UInt8]) -> Void { get set }
     func start()
@@ -27,6 +29,12 @@ final class BluetoothMouse: BluetoothMouseLink {
     private(set) var state = State.none { didSet { if state != oldValue { onChange(state) } } }
     var onChange: (State) -> Void = { _ in }
     var onReport: ([UInt8]) -> Void = { _ in }
+
+    var product: Device.Product? {
+        func number(_ key: String) -> Int? { device.flatMap { IOHIDDeviceGetProperty($0, key as CFString) as? Int } }
+        guard let maker = number(kIOHIDVendorIDKey), let product = number(kIOHIDProductIDKey) else { return nil }
+        return .init(maker: maker, number: product)
+    }
 
     private let permission: Permission
     private let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))

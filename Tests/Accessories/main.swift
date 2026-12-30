@@ -21,6 +21,9 @@ check(list.map(\.name) == ["Earbuds Case"] && list[0].charging, "a case by itsel
 check(Accessory.list(from: [source(5, "Gone", 50, "Mouse", ["Is Present": false])]).isEmpty, "leaves out what isn't there")
 check(Accessory.list(from: [[:], source(6, "", 50), source(7, "Odd", 500), source(8, "Odd", -1), source(9, "Odd", 5, "Mouse", ["Max Capacity": 0]), ["Type": "Accessory Source", "Name": 5]]).isEmpty, "ignores nonsense")
 check(Accessory.list(from: [source(10, "Half", 5, "Mouse", ["Max Capacity": 10])]).first?.percent == 50, "works out the percentage")
+let numbered = Accessory.list(from: [source(11, "By USB", 50, "Mouse", ["Vendor ID": 1133, "Product ID": 7, "Vendor ID Source": 2]),
+                                     source(12, "By another list", 50, "Mouse", ["Vendor ID": 1133, "Product ID": 7, "Vendor ID Source": 1]), source(13, "Neither", 50, "Mouse", ["Product ID": 7])])
+check(numbered.map(\.product) == [.init(maker: 1133, number: 7), nil, nil], "knows the maker and product, but only by USB's numbers")
 let kinds = ["Mouse", "Keyboard", "Trackpad", "Game Controller", "Headset", "Something new"]
 check(kinds.allSatisfy { NSImage(systemSymbolName: Accessory.list(from: [source(1, "x", 1, $0)])[0].symbol, accessibilityDescription: nil) != nil }, "every picture exists")
 

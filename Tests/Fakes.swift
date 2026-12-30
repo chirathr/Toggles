@@ -1,5 +1,6 @@
 // Pretend hardware for testing the real features. No mouse, headset, fan, sensor, permission or login setting is ever touched.
 import AppKit
+import Observation
 import ServiceManagement
 
 var failures = 0
@@ -90,6 +91,7 @@ func finish() -> Never {
 @MainActor final class FakeBluetoothMouse: BluetoothMouseLink {
     var state = BluetoothMouse.State.none { didSet { if state != oldValue { onChange(state) } } }
     var onChange: (BluetoothMouse.State) -> Void = { _ in }, onReport: ([UInt8]) -> Void = { _ in }
+    var product: Device.Product?
     var starts = 0, uses: [Bool] = [], sent: [[UInt8]] = []
     func start() { starts += 1 }
     func use(_ on: Bool) { uses.append(on) }
@@ -108,6 +110,34 @@ func finish() -> Never {
     func read() -> [Accessory] { reads += 1; return list }
     func watch(_ changed: @escaping @MainActor () -> Void) { self.changed = changed }
     func stop() { changed = nil }
+}
+
+/// Devices that don't exist, with every kind of control and a problem. Writes down what it is told.
+@MainActor @Observable final class MadeUpDriver: DeviceDriver {
+    var devices: [Device]
+    @ObservationIgnored private(set) var heard: [String] = []
+    init(_ devices: Device...) { self.devices = devices }
+
+    /// What it was told since the last time.
+    func news() -> [String] { defer { heard = [] }; return heard }
+
+    func start() { heard.append("start") }
+    func visibilityChanged(from old: Visibility, to now: Visibility) { heard.append(now.shows(.devices) ? "seen" : "hidden") }
+    func secondPassed() { heard.append("second") }
+    func macWoke() { heard.append("woke") }
+    func appQuits() { heard.append("quit") }
+    func solveProblem(of id: Device.ID) { heard.append("solve \(id)") }
+    func set(_ control: DeviceControl, of id: Device.ID) {
+        heard.append("\(control.id) of \(id)")
+        guard let device = devices.firstIndex(where: { $0.id == id }), let old = devices[device].controls.firstIndex(where: { $0.id == control.id }) else { return }
+        devices[device].controls[old] = control
+    }
+
+    static let lamp = Device(id: "lamp", symbol: "lightbulb.fill", name: "Desk Lamp", detail: "Made up", battery: .init(percent: 64), controls: [
+        DeviceControl(id: "motion", title: "Turn on by itself", detail: "When someone is there", kind: .switch(true)),
+        DeviceControl(id: "colour", title: "Colour", kind: .choice(1, of: ["Cold", "Warm", "Like the sky outside"])),
+        DeviceControl(id: "light", title: "Brightness", detail: "40%", kind: .slider(40, in: 0...100)),
+    ], problem: .init(text: "The lamp is too warm. It should be off for a while.", button: "Turn off…", summary: "Too warm"))
 }
 
 @MainActor final class FakeLogin: LoginItem {
@@ -140,6 +170,7 @@ struct FakeStore {
     /// How long nobody has touched the Mac, and what the clock says.
     var idle = 0.0, clock = Date()
     private(set) var model: Model!
+    private(set) var logitech: LogitechDriver!
 
     init(_ settings: Settings, allowed: Bool = true, prepare: (FakeMac) -> Void = { _ in }) {
         accessibility = FakePermission(given: allowed)
@@ -147,9 +178,10 @@ struct FakeStore {
         var idle: () -> Double = { 0 }, clock: () -> Date = { Date() }
         pointer = StayActive(permission: accessibility.permission, idle: { idle() }, timers: time.pointer.timers)
         prepare(self)
+        logitech = LogitechDriver(settings: settings, permission: inputMonitoring.permission, receiver: receiver, bluetooth: bluetooth)
         model = Model(
             wheel: WheelFeature(settings: settings, permission: accessibility.permission, wheel: wheel, timers: time.wheel.timers),
-            devices: DeviceCenter(settings: settings, permission: inputMonitoring.permission, receiver: receiver, bluetooth: bluetooth, headset: headset, accessories: accessories),
+            devices: DeviceCenter(drivers: [logitech, BluetoothBatteryDriver(source: accessories), InzoneDriver(link: headset)]),
             awake: AwakeFeature(settings: settings, permission: accessibility.permission, pointer: pointer, timers: time.awake.timers, clock: { clock() }),
             fans: FanFeature(settings: settings, fans: fans),
             readings: ReadingsFeature(settings: settings, sensors: sensors, timers: time.readings.timers),

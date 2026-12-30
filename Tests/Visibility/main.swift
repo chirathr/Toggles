@@ -4,7 +4,8 @@ import Foundation
 var failures = 0
 func check(_ ok: Bool, _ what: String) { print(ok ? "ok    " : "FAIL  ", what); if !ok { failures += 1 } }
 
-let all: Set<PanelPart> = [.details, .awake, .wheel, .thumb, .devices, .apps, .network, .settings]
+let mouse = PanelPart.device("Mouse")
+let all: Set<PanelPart> = [.details, .awake, .wheel, mouse, .devices, .apps, .network, .settings]
 let start = Visibility()
 check(start.showsMenuBar && !start.showsPanel && start.open.isEmpty, "at first, only the menu bar")
 
@@ -18,12 +19,13 @@ for screenOn in [true, false] {
     }
 }
 
-for part in all.subtracting([.thumb]) {
+for part in all.subtracting([mouse]) {
     let now = Visibility(panelOpen: true, open: [part])
     check(all.filter(now.shows) == [part], "only \(part) is open")
 }
-check(!Visibility(panelOpen: true, open: [.thumb, .apps]).shows(.thumb), "the thumb button can't be seen with Devices closed")
-check(Visibility(panelOpen: true, open: [.thumb, .devices]).shows(.thumb), "but can with it open")
+check(!Visibility(panelOpen: true, open: [mouse, .apps]).shows(mouse), "a device's options can't be seen with Devices closed")
+let withMouse = Visibility(panelOpen: true, open: [mouse, .devices])
+check(withMouse.shows(mouse) && !withMouse.shows(.device("Keyboard")), "but can with it open, each device by itself")
 
 check(Visibility(panelOpen: true).justOpened(since: start) && !Visibility(panelOpen: true, open: [.apps]).justOpened(since: Visibility(panelOpen: true)) && !start.justOpened(since: Visibility(panelOpen: true)),
       "the panel opens once")

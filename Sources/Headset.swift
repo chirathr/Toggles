@@ -51,6 +51,7 @@ struct Headset: Equatable {
         return true
     }
 
+    /// The 1 after the subject means that it only reads. It is the only kind of message there is, and it can't be chosen from outside.
     private static func question(_ subject: UInt8, to address: UInt8) -> [UInt8] {
         let body: [UInt8] = [0x96, 0xC3, address, subject, 1, 2, 0]
         return [0x01, 0x00, 0xFC, 8] + body + [body.reduce(0, &+)]

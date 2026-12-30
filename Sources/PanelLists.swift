@@ -87,61 +87,72 @@ struct NetworkList: View {
 
 struct DevicesList: View {
     let devices: DeviceCenter
-    let thumb: Opening
+    let options: (Device) -> Opening
 
     var body: some View {
+        let all = devices.devices
         VStack(alignment: .leading, spacing: 9) {
-            if devices.receiverMice.isEmpty, devices.accessories.isEmpty, devices.headset == nil {
+            if all.isEmpty {
                 Text("Bluetooth devices with a battery, mice on a Logitech Bolt receiver and Sony INZONE headsets appear here.").detail()
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(devices.receiverMice) { mouse in
-                let hasButton = mouse.connected && mouse.hasThumbButton
-                device("computermouse.fill", mouse.name ?? "Mouse", mouse.connected ? nil : "Asleep or off", mouse.percent, mouse.charging, hasThumbButton: hasButton)
-                    .opacity(mouse.connected ? 1 : 0.5)
-                if hasButton, thumb.isOpen { thumbButton }
-            }
-            ForEach(devices.accessories) {
-                let hasButton = devices.bluetoothMouse != .none && BluetoothMouse.hasThumbButton($0.name)
-                device($0.symbol, $0.name, $0.detail, $0.percent, $0.charging, hasThumbButton: hasButton)
-                if hasButton {
-                    if thumb.isOpen { thumbButton }
-                    if devices.thumbOn { bluetoothProblem }
+            ForEach(all) { device in
+                let options = device.controls.isEmpty ? nil : options(device)
+                Row(device.symbol, device.name, device.detail, options) { battery(device.battery) }
+                    .opacity(device.isReachable ? 1 : 0.5)
+                if let options, options.isOpen {
+                    ForEach(device.controls) { control in
+                        DeviceOption(control: control) { devices.set($0, of: device) }
+                    }
                 }
-            }
-            if let headset = devices.headset {
-                device("headphones", "Sony INZONE", headset.detail, headset.percent, headset.charging)
-            }
-        }
-    }
-
-    private func device(_ symbol: String, _ name: String, _ detail: String?, _ percent: Int?, _ charging: Bool, hasThumbButton: Bool = false) -> some View {
-        Row(symbol, name, detail, hasThumbButton ? thumb : nil) {
-            if percent != nil || charging {  // some devices don't say how full they are while charging
-                HStack(spacing: 5) {
-                    if let percent { Text("\(percent)%").monospacedDigit() }
-                    Image(systemName: batterySymbol(percent: percent ?? 0, charging: charging)).font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle((percent ?? 0) <= 20 && !charging ? Color.red : .green)
+                if let problem = device.problem {
+                    Warning(problem.text, button: problem.button) { devices.solveProblem(of: device) }
                 }
             }
         }
     }
 
-    private var thumbButton: some View {
-        Option("Thumb button", "Opens Mission Control") {
-            Switch("Thumb button opens Mission Control", devices.thumbOn) { devices.setThumb(on: $0) }
+    @ViewBuilder private func battery(_ battery: Device.Battery) -> some View {
+        if battery.isKnown {
+            HStack(spacing: 5) {
+                if let percent = battery.percent { Text("\(percent)%").monospacedDigit() }
+                Image(systemName: batterySymbol(percent: battery.percent ?? 0, charging: battery.charging)).font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(battery.isLow ? Color.red : .green)
+            }
+        }
+    }
+}
+
+struct DeviceOption: View {
+    let control: DeviceControl
+    /// Called with the same control, but with its new value.
+    let set: (DeviceControl) -> Void
+
+    var body: some View {
+        Option(control.title, control.detail) {
+            switch control.kind {
+            case .switch(let isOn):
+                Switch(name, isOn) { set(to: .switch($0)) }
+            case .choice(let chosen, let names):
+                Picker(name, selection: Binding(get: { chosen }, set: { set(to: .choice($0, of: names)) })) {
+                    ForEach(names.indices, id: \.self) { Text(names[$0]).tag($0) }
+                }
+                .labelsHidden().controlSize(.small).fixedSize()
+            case .slider(let value, let range):
+                Slider(value: Binding(get: { Double(value) }, set: { set(to: .slider(Int($0.rounded()), in: range)) }),
+                       in: Double(range.lowerBound)...Double(range.upperBound)) { Text(name) }
+                    .labelsHidden().controlSize(.small).frame(width: 110)
+            }
         }
     }
 
-    @ViewBuilder private var bluetoothProblem: some View {
-        if devices.bluetoothMouse == .needsPermission {
-            VStack(alignment: .leading, spacing: 6) {
-                Warning("Over Bluetooth, the thumb button needs Input Monitoring.")
-                Button("Allow…") { devices.allowBluetoothMouse() }.controlSize(.small).indented()
-            }
-        } else if devices.bluetoothMouse == .failed {
-            Warning("Couldn't reach the thumb button. Switch the mouse off and on.")
-        }
+    /// For VoiceOver.
+    private var name: String { [control.title, control.detail].compactMap { $0 }.joined(separator: ", ") }
+
+    private func set(to kind: DeviceControl.Kind) {
+        var changed = control
+        changed.kind = kind
+        set(changed)
     }
 }
 
@@ -150,11 +161,10 @@ struct DevicesSummary: View {
     let devices: DeviceCenter
 
     var body: some View {
-        let batteries = devices.receiverMice.filter(\.connected).map { ($0.name ?? "Mouse", $0.percent, $0.charging) } + devices.accessories.map { ($0.name, $0.percent, $0.charging) }
-        if devices.thumbOn, devices.bluetoothMouse == .needsPermission {
-            Text("Needs permission").font(.system(size: 10.5)).foregroundStyle(.orange)
-        } else if let low = batteries.filter({ !$0.2 && ($0.1 ?? 100) <= 20 }).min(by: { $0.1! < $1.1! }) {
-            Text("\(low.0) \(low.1!)%").font(.system(size: 10.5)).foregroundStyle(.red).lineLimit(1)
+        switch devices.alert {
+        case .problem(let text): Text(text).font(.system(size: 10.5)).foregroundStyle(.orange)
+        case .lowBattery(let text): Text(text).font(.system(size: 10.5)).foregroundStyle(.red).lineLimit(1)
+        case nil: EmptyView()
         }
     }
 }

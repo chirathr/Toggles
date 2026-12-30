@@ -17,7 +17,8 @@ run_tests() {  # name, then the files it tests
     { $swift "${@:2}" "Tests/$1/main.swift" -o "build/$1-tests" && "build/$1-tests" } > "build/$1.log" 2>&1 &
     pids+=($!)
 }
-for part in Flip Button Mice Awake Accessories Headset; do run_tests $part "Sources/$part.swift"; done
+for part in Flip Button Mice Awake Headset; do run_tests $part "Sources/$part.swift"; done
+run_tests Accessories Sources/{Accessories,Device}.swift
 run_tests Usage Sources/AppUsage.swift Activity/UsageCounter.swift
 run_tests Network Sources/NetworkReadings.swift
 run_tests StayActive Sources/{StayActive,Permission,Timers}.swift
@@ -31,7 +32,7 @@ run_tests Setup Fans/Setup/Steps.swift
 # The real features, with pretend hardware.
 features=(Sources/*.swift)
 features=(${features:#Sources/main.swift} Tests/Fakes.swift)
-for part in Hidden Features MenuBar; do run_tests $part $features; done
+for part in Hidden Features Devices MenuBar; do run_tests $part $features; done
 ok=1
 for pid in $pids; do wait $pid || ok=0; done
 cat build/*.log

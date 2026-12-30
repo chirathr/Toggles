@@ -20,7 +20,7 @@ let scenarios = [
     Scenario(name: "details-low-batteries") {
         $0.readings.now = Readings(cpu: 97, watts: 104, fans: [0, 0], memoryUsed: 35.2, memoryTotal: 36, memoryCompressed: 11.6, swapUsed: 4.3, pressure: .critical,
                                battery: MacBattery(percent: 14, minutesLeft: 47, health: 88, cycles: 412))
-        $0.devices.accessories = [headphones(percent: 10), keyboard]
+        $0.batteries.show([headphones(percent: 10), keyboard])
         $0.open = [.details]
     },
     Scenario(name: "awake-off") { $0.open = [.awake] },
@@ -46,56 +46,62 @@ let scenarios = [
     },
     Scenario(name: "permissions-needed") {  // for the wheel, and for the thumb button while Devices is closed
         $0.wheel.needsPermission = true
-        $0.devices.accessories = [master]
-        $0.devices.bluetoothMouse = .needsPermission
+        $0.batteries.show([master])
+        $0.logitech.bluetoothMouse = .needsPermission
         $0.open = [.wheel]
     },
     Scenario(name: "devices-empty") { $0.open = [.devices] },
     Scenario(name: "devices-receiver") {
-        $0.devices.mice = receiver([.init(name: "MX Master 3S", percent: 60), .init(name: "LIFT VERTICAL ERGONOMIC MOUSE", percent: 15),
+        $0.logitech.mice = receiver([.init(name: "MX Master 3S", percent: 60), .init(name: "LIFT VERTICAL ERGONOMIC MOUSE", percent: 15),
                             .init(name: "M650 L MOUSE", percent: 45, charging: true), .init(name: "MX Anywhere 3S", percent: 80, asleep: true)])
-        $0.open = [.devices, .thumb]
+        $0.open = [.devices, .device("MX Master 3S")]
     },
     Scenario(name: "devices-bluetooth-ready") {
-        $0.devices.accessories = [earbuds, keyboard, master]
-        $0.devices.bluetoothMouse = .ready
-        $0.devices.headset = headset(charging: true, percent: nil, volume: 19)
-        $0.open = [.devices, .thumb]
+        $0.batteries.show([earbuds, keyboard, master])
+        $0.logitech.bluetoothMouse = .ready
+        $0.inzone.show(headset(charging: true, percent: nil, volume: 19))
+        $0.open = [.devices, .device("MX Master 3S")]
     },
     Scenario(name: "devices-bluetooth-permission") {
-        $0.devices.accessories = [master]
-        $0.devices.bluetoothMouse = .needsPermission
-        $0.devices.headset = headset(charging: false, percent: 50, volume: 30)
-        $0.open = [.devices, .thumb]
+        $0.batteries.show([master])
+        $0.logitech.bluetoothMouse = .needsPermission
+        $0.inzone.show(headset(charging: false, percent: 50, volume: 30))
+        $0.open = [.devices, .device("MX Master 3S")]
     },
     Scenario(name: "devices-bluetooth-failed") {
-        $0.devices.accessories = [headphones(percent: 10), master]
-        $0.devices.bluetoothMouse = .failed
-        $0.devices.headset = headset(charging: true, percent: 70, volume: 0)
+        $0.batteries.show([headphones(percent: 10), master])
+        $0.logitech.bluetoothMouse = .failed
+        $0.inzone.show(headset(charging: true, percent: 70, volume: 0))
         $0.open = [.devices]
     },
     Scenario(name: "devices-bluetooth-off") {
-        $0.devices.accessories = [master]
-        $0.devices.bluetoothMouse = .off
-        $0.devices.thumbOn = false
-        $0.devices.headset = headset(charging: false, percent: nil, volume: nil)
-        $0.open = [.devices, .thumb]
+        $0.batteries.show([master])
+        $0.logitech.bluetoothMouse = .off
+        $0.logitech.thumbOn = false
+        $0.inzone.show(headset(charging: false, percent: nil, volume: nil))
+        $0.open = [.devices, .device("MX Master 3S")]
     },
     Scenario(name: "devices-bluetooth-none") {
-        $0.devices.accessories = [master]
-        $0.open = [.devices, .thumb]
+        $0.batteries.show([master])
+        $0.open = [.devices, .device("MX Master 3S")]
     },
     Scenario(name: "devices-same-mouse-asleep") {  // it has moved from the receiver to Bluetooth, so it is listed once
-        $0.devices.mice = receiver([.init(name: "MX Master 3S", percent: 60, asleep: true)])
-        $0.devices.accessories = [master]
-        $0.devices.bluetoothMouse = .ready
+        $0.logitech.mice = receiver([.init(name: "MX Master 3S", percent: 60, asleep: true)])
+        $0.batteries.show([master])
+        $0.logitech.bluetoothMouse = .ready
         $0.open = [.devices]
     },
     Scenario(name: "devices-same-mouse-connected") {
-        $0.devices.mice = receiver([.init(name: "MX Master 3S", percent: 60)])
-        $0.devices.accessories = [master]
-        $0.devices.bluetoothMouse = .ready
+        $0.logitech.mice = receiver([.init(name: "MX Master 3S", percent: 60)])
+        $0.batteries.show([master])
+        $0.logitech.bluetoothMouse = .ready
         $0.open = [.devices]
+    },
+    Scenario(name: "devices-made-up") {  // every kind of control, among other devices
+        $0.logitech.mice = receiver([.init(name: "MX Master 3S", percent: 60)])
+        $0.batteries.show([keyboard])
+        $0.madeUp.devices = [MadeUpDriver.lamp]
+        $0.open = [.devices, .device("MX Master 3S"), .device("Desk Lamp")]
     },
     Scenario(name: "apps") {
         $0.topApps.shown = Array(apps.prefix(5))
@@ -125,16 +131,34 @@ let scenarios = [
     },
 ]
 
+/// The drivers, by name. Only the pictures need this.
+extension Model {
+    var logitech: LogitechDriver { driver() }
+    var batteries: BluetoothBatteryDriver { driver() }
+    var inzone: InzoneDriver { driver() }
+    var madeUp: MadeUpDriver { driver() }
+    private func driver<Driver>() -> Driver { devices.drivers.lazy.compactMap { $0 as? Driver }.first! }
+}
+extension BluetoothBatteryDriver {
+    func show(_ accessories: [Accessory]) { devices = accessories.map(\.device) }
+}
+extension InzoneDriver {
+    func show(_ headset: Headset) { devices = [headset.device] }
+}
+
 /// What every scenario starts from. Sets everything that the panel shows, so that nothing depends on this Mac or its settings.
 @MainActor func usualModel() -> Model {
-    let model = Model()
+    let settings = Settings()
+    let model = Model(wheel: WheelFeature(settings: settings), devices: DeviceCenter(drivers: DeviceCenter(settings: settings).drivers + [MadeUpDriver()]),
+                      awake: AwakeFeature(settings: settings), fans: FanFeature(settings: settings), readings: ReadingsFeature(settings: settings),
+                      login: LoginFeature(), topApps: TopApps(), network: NetworkWatch())
     model.readings.now = Readings(cpu: 52, watts: 8.4, fans: [2321, 2298], memoryUsed: 23.1, memoryTotal: 36, memoryCompressed: 2.1, swapUsed: 0.24, pressure: .normal,
                               battery: MacBattery(percent: 80, pluggedIn: true, health: 91, cycles: 203, chargerWatts: 90, chargerWattsNow: 8))
     model.fans.helperInstalled = true
     fans(model, .automatic)
     model.awake.time = .forever
     model.wheel.isOn = true
-    model.devices.thumbOn = true
+    model.logitech.thumbOn = true
     model.wheel.linesPerTick = 3
     model.readings.shown = Set(BarPart.allCases)
     model.login.isOn = false

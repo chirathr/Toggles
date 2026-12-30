@@ -109,10 +109,7 @@ struct WheelRows: View {
             }
         }
         if wheel.isOn, wheel.needsPermission {
-            VStack(alignment: .leading, spacing: 6) {
-                Warning("Needs permission. Add Toggles under System & App Protection Override.")
-                Button("Open Privacy & Security") { wheel.openPrivacySettings() }.controlSize(.small).indented()
-            }
+            Warning("Needs permission. Add Toggles under System & App Protection Override.", button: "Open Privacy & Security") { wheel.openPrivacySettings() }
         }
     }
 }
