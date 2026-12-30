@@ -28,8 +28,8 @@ struct Panel: View {
             Divider()
 
             heading("Devices")
-            if model.receiverMice.isEmpty, model.accessories.isEmpty {
-                indented { Text("Bluetooth devices with a battery and mice on a Logitech Bolt receiver appear here.").detail() }
+            if model.receiverMice.isEmpty, model.accessories.isEmpty, model.headset == nil {
+                indented { Text("Bluetooth devices with a battery, mice on a Logitech Bolt receiver and Sony INZONE headsets appear here.").detail() }
             }
             ForEach(model.receiverMice) { mouse in
                 DeviceRow(symbol: "computermouse.fill", name: mouse.name ?? "Mouse", detail: mouse.connected ? "Connected" : "Asleep or off",
@@ -42,6 +42,10 @@ struct Panel: View {
                     thumbButton
                     if model.thumbOn { bluetoothProblem }
                 }
+            }
+            if let headset = model.headset {
+                DeviceRow(symbol: "headphones", name: "Sony INZONE", detail: headset.detail,
+                          percent: headset.percent, charging: headset.charging, connected: headset.connected)
             }
             Divider()
 
@@ -273,11 +277,11 @@ struct DeviceRow: View {
                 Text(detail).detail().lineLimit(1)
             }
             Spacer(minLength: 8)
-            if let percent {
+            if percent != nil || charging {  // some devices don't say how full they are while charging
                 HStack(spacing: 5) {
-                    Text("\(percent)%").monospacedDigit()
-                    Image(systemName: batterySymbol(percent: percent, charging: charging)).font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(percent <= 20 && !charging ? Color.red : .green)
+                    if let percent { Text("\(percent)%").monospacedDigit() }
+                    Image(systemName: batterySymbol(percent: percent ?? 0, charging: charging)).font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle((percent ?? 0) <= 20 && !charging ? Color.red : .green)
                 }
             }
         }

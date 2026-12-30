@@ -14,7 +14,7 @@ run_tests() {  # name, then the files it tests
     { xcrun swiftc -O -warnings-as-errors "${@:2}" "Tests/$1/main.swift" -o "build/$1-tests" && "build/$1-tests" } > "build/$1.log" 2>&1 &
     pids+=($!)
 }
-for part in Flip Button Mice Awake Accessories; do run_tests $part "Sources/$part.swift"; done
+for part in Flip Button Mice Awake Accessories Headset; do run_tests $part "Sources/$part.swift"; done
 run_tests Outbox Sources/{Outbox,Button}.swift
 run_tests Readings Sources/{Readings,SensorMessage}.swift
 run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift
@@ -60,7 +60,7 @@ codesign --force --sign - --options runtime --entitlements Toggles.entitlements 
 codesign --verify --strict "$app" || fail "bad signature"
 codesign -dv "$app" 2>&1 | grep -q 'flags=.*runtime' || fail "hardened runtime is off"
 ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -convert json -o - - | tr -d '{}' | tr ',' '\n' | sort | paste -sd, -)
-[[ $ents == '"com.apple.security.app-sandbox":true,"com.apple.security.device.usb":true,"com.apple.security.temporary-exception.iokit-user-client-class":["AppleSMCClient"],"com.apple.security.temporary-exception.mach-lookup.global-name":["local.toggles.fans"]' ]] || fail "unexpected entitlements: $ents"
+[[ $ents == '"com.apple.security.app-sandbox":true,"com.apple.security.device.serial":true,"com.apple.security.device.usb":true,"com.apple.security.temporary-exception.iokit-user-client-class":["AppleSMCClient"],"com.apple.security.temporary-exception.mach-lookup.global-name":["local.toggles.fans"]' ]] || fail "unexpected entitlements: $ents"
 no_foreign_libraries "$bin"
 nm -u "$bin" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|dlopen|CGEventPost|AXUIElement|CGWindowList|CGDisplay)|NSURLSession|NSTask|NSPasteboard|Sec(Item|Keychain)' && fail "uses something it shouldn't"
 

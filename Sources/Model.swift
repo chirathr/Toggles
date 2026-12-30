@@ -6,6 +6,7 @@ import ServiceManagement
 final class Model: ObservableObject {
     @Published var mice = Mice()
     @Published var accessories: [Accessory] = []
+    @Published var headset: Headset?
     @Published var bluetoothMouse = BluetoothMouse.State.none
     @Published var wheelOn: Bool
     @Published var thumbOn: Bool
@@ -26,6 +27,7 @@ final class Model: ObservableObject {
     private let wheel = Wheel()
     private let receiver = Receiver()
     private let bluetooth = BluetoothMouse()
+    private let headsetLink = HeadsetLink()
     private var button = ThumbButton()
     private var permissionTimer: Timer?
     private let awake = Awake()
@@ -65,6 +67,8 @@ final class Model: ObservableObject {
         bluetooth.onReport = { [weak self] in self?.handleButton($0) }
         bluetooth.use(thumbOn)
         bluetooth.start()
+
+        headsetLink.onChange = { [weak self] now in if self?.headset != now { self?.headset = now } }
 
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -283,6 +287,7 @@ final class Model: ObservableObject {
         if panelOpen {
             now = sensors.readAll(battery: readings.battery)
             checkFanHelper()
+            headsetLink.refresh()
         } else {
             if shown.contains(.cpu) { now.cpu = Readings.steady(now.cpu, sensors.cpu(), within: 2) }
             if shown.contains(.power) { now.watts = Readings.steady(now.watts, sensors.watts(), within: 1) }
@@ -325,6 +330,7 @@ final class Model: ObservableObject {
     func panelClosed() {
         panelOpen = false
         sensors.stopWatchingAccessories()
+        headsetLink.close()
         updateSensors()
     }
 
