@@ -69,7 +69,7 @@ struct Panel: View {
 
     // MARK: Parts
 
-    /// Four equal columns: the Mac in the first row and its battery in the second.
+    /// Four equal, centred columns: the Mac in the first row and its battery in the second.
     @ViewBuilder private var readings: some View {
         let now = model.readings
         HStack(spacing: 6) {
@@ -132,7 +132,7 @@ struct Panel: View {
     }
 
     private func reading(_ value: String?, _ title: String, battery: MacBattery? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(spacing: 1) {
             HStack(spacing: 3) {
                 Text(value ?? "–").monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 if let battery {
@@ -142,7 +142,7 @@ struct Panel: View {
             }
             Text(title).detail().monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 

@@ -54,12 +54,13 @@ enum Icon {
         }
     }
 
-    /// One large line, or two that fill the height.
-    static func text(_ rows: [String]) -> Piece {
+    /// One large line, or two that fill the height. It is at least as wide as `widest`, so that the item keeps its width
+    /// as the numbers change.
+    static func text(_ rows: [String], widest: String = "") -> Piece {
         let two = rows.count > 1
         let font = NSFont.monospacedDigitSystemFont(ofSize: two ? 10 : 13, weight: .medium)
         let widths = rows.map { ($0 as NSString).size(withAttributes: [.font: font]).width }
-        let width = ceil(widths.max() ?? 0)
+        let width = ceil(max(widths.max() ?? 0, (widest as NSString).size(withAttributes: [.font: font]).width))
         let baselines: [CGFloat] = two ? [12, 3] : [6]
         return Piece(width: width) { x in
             for (index, row) in rows.prefix(2).enumerated() {

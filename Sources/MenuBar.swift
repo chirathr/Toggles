@@ -52,12 +52,20 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, hasCup, model.awakeOn]
         if content != drawn {
             drawn = content
-            var pieces = [battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows)].compactMap { $0 }
+            var pieces = [battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows, widest: model.shown.contains(.power) ? "88.8W" : "88°")].compactMap { $0 }
             if pieces.isEmpty { pieces = [Icon.switches(awake: model.awakeOn)] }  // something must open the panel
             let cup = Icon.cup(full: model.awakeOn)
             if hasCup { pieces.append(cup) }
             cupWidth = hasCup ? cup.width : 0
+            let oldWidth = button.image?.size.width
             button.image = Icon.joined(pieces)
+            if popover.isShown, oldWidth != button.image?.size.width {
+                // Keep the open panel centred, once the menu bar has moved the item.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    guard let self, self.popover.isShown, let button = self.item.button else { return }
+                    self.popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+                }
+            }
         }
         let tip = [battery.map { "Battery \($0.percent)%. \($0.state)" }, "Keep Mac awake: \(model.awakeDetail)"].compactMap { $0 }.joined(separator: "\n")
         if button.toolTip != tip {
