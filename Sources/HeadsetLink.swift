@@ -4,24 +4,28 @@ import IOKit.serial
 /// The serial port of a Sony INZONE dongle, whose switch must be on PC. Open only while the panel is, so it costs nothing otherwise.
 @MainActor
 final class HeadsetLink {
-    /// Nil when there is no dongle, or it hasn't answered yet.
+    /// Nil when there is no dongle, or the headset is off.
     var onChange: (Headset?) -> Void = { _ in }
 
     private var port: Int32 = -1
     private var source: DispatchSourceRead?
     private var stream = HeadsetStream()
     private var headset = Headset()
-    private var asked = 0
+    private var unanswered = 0
 
-    /// Call about every second while the headset is of interest. Finds the dongle, and asks again if an answer is missing.
+    /// Call about every second while the headset is of interest. Finds the dongle, and asks one question.
     func refresh() {
         if source == nil, !open() { return onChange(nil) }
+        if unanswered >= 3 {
+            headset = Headset()
+            onChange(nil)
+        }
         ask()
     }
 
     private func ask() {
-        guard asked < 5, let question = headset.nextQuestion else { return }
-        asked += 1
+        unanswered += 1
+        let question = headset.nextQuestion
         _ = write(port, question, question.count)
     }
 
@@ -46,7 +50,7 @@ final class HeadsetLink {
         port = new
         stream = HeadsetStream()
         headset = Headset()
-        asked = 0
+        unanswered = 0
         let source = DispatchSource.makeReadSource(fileDescriptor: new, queue: .main)
         source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.read() } }
         source.setCancelHandler { Darwin.close(new) }
@@ -65,13 +69,12 @@ final class HeadsetLink {
         }
         var updated = headset, heard = false
         for message in stream.add(bytes[..<count]) where updated.handle(message) { heard = true }
-        let switchedOn = updated.connected && !headset.connected
+        guard heard else { return }
+        unanswered = 0
+        let isNews = updated != headset
         headset = updated
-        if switchedOn {
-            asked = 0
-            ask()
-        }
-        if heard { onChange(updated) }
+        onChange(updated.connected ? updated : nil)
+        if isNews, updated.connected, !updated.isComplete { ask() }  // the rest, without waiting for the next second
     }
 
     private static func findPort() -> String? {

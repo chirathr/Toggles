@@ -45,7 +45,7 @@ struct Panel: View {
             }
             if let headset = model.headset {
                 DeviceRow(symbol: "headphones", name: "Sony INZONE", detail: headset.detail,
-                          percent: headset.percent, charging: headset.charging, connected: headset.connected)
+                          percent: headset.percent, charging: headset.charging)
             }
             Divider()
 
