@@ -85,12 +85,15 @@ follows the hottest CPU or GPU core:
 
 The fans speed up within seconds and slow down over a few minutes. At 90° they go straight to full.
 
-macOS lets only administrators set the fans, so this needs a small helper:
+macOS lets only administrators set the fans, so Cool needs a small helper. Click **Install…** next to Fans, and macOS asks
+for your password. Afterwards, the gear next to Auto and Cool offers to reinstall or remove it. Reinstall it when the code
+in `Fans/Helper`, `SensorChip.swift` or `SensorMessage.swift` changes.
 
-    Fans/install.sh            # asks for your password
-    Fans/install.sh --remove   # gives the fans back to macOS and removes it
+Toggles is sandboxed, so it can't install anything itself. The button opens **Fan Helper Setup**, a separate small app
+inside Toggles that isn't sandboxed. It runs only when opened, and never sees the password. Before the helper is first run,
+its copy is checked against the hash from the build.
 
-It only needs installing again when the code in `Fans`, `SensorChip.swift` or `SensorMessage.swift` changes.
+**Before deleting Toggles**, remove the helper with the gear.
 
 How it is kept safe:
 
@@ -139,5 +142,6 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `MenuBar.swift`, `Icon.swift` | The menu bar items and their pictures |
 | `Panel.swift`, `main.swift` | The panel, and starting up |
 
-`Fans` holds the helper: `FanControl.swift` decides (tested), `FanWriter.swift` writes (tested), and `main.swift` runs it.
+`Fans/Helper` holds the helper: `FanControl.swift` decides (tested), `FanWriter.swift` writes (tested), and `main.swift` runs
+it. `Fans/Setup` installs and removes it (tested, except as an administrator).
 `Icon/make.swift` draws the app icon, `Icon/Toggles.icns`.

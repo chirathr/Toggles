@@ -16,6 +16,7 @@ final class Model: ObservableObject {
     @Published var readings = Readings()
     @Published var coolFans: Bool
     @Published var fanState = FanLink.State.automatic
+    @Published var fanHelperInstalled = FanLink.isInstalled
     @Published var startsAtLogin = false
     @Published var loginProblem: String?
 
@@ -69,6 +70,7 @@ final class Model: ObservableObject {
             }
         }
         fans.onChange = { [weak self] in self?.fanState = $0 }
+        checkFanHelper()
         if coolFans { fans.start() }
         sensors.watchBattery { [weak self] in self?.readBattery() }
         readBattery()
@@ -192,6 +194,19 @@ final class Model: ObservableObject {
         if cool { fans.start() }
     }
 
+    /// Opens the app that installs or removes the helper, because this one is sandboxed and can't.
+    func setUpFanHelper() {
+        setFans(cool: false)
+        let setup = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Fan Helper Setup.app")
+        NSWorkspace.shared.openApplication(at: setup, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    private func checkFanHelper() {
+        let installed = FanLink.isInstalled
+        if installed != fanHelperInstalled { fanHelperInstalled = installed }
+        if !installed, coolFans { setFans(cool: false) }
+    }
+
     // MARK: Readings and menu bar
 
     func set(_ part: BarPart, shown isShown: Bool) {
@@ -220,6 +235,7 @@ final class Model: ObservableObject {
         var now = readings
         if panelOpen {
             now = sensors.readAll()
+            checkFanHelper()
         } else {
             if shown.contains(.cpu) { now.cpu = sensors.cpu() }
             if shown.contains(.power) { now.watts = sensors.watts() }

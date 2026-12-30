@@ -16,6 +16,9 @@
 		<key>local.toggles.fans</key>
 		<true/>
 	</dict>
+	<!-- Time to give the fans back before macOS stops it by force. -->
+	<key>ExitTimeOut</key>
+	<integer>20</integer>
 	<!-- If it is ever cut short, macOS starts it again, and the first thing it does is give the fans back. -->
 	<key>KeepAlive</key>
 	<dict>

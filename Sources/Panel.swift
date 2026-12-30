@@ -12,12 +12,18 @@ struct Panel: View {
             readings
             Divider()
 
-            row("fan.fill", "Fans", fanDetail) {
-                Picker("Fans", selection: Binding(get: { model.coolFans }, set: { model.setFans(cool: $0) })) {
-                    Text("Auto").tag(false)
-                    Text("Cool").tag(true)
+            row("fan.fill", "Fans", model.fanHelperInstalled ? fanDetail : "Cool mode needs a helper") {
+                if model.fanHelperInstalled {
+                    Picker("Fans", selection: Binding(get: { model.coolFans }, set: { model.setFans(cool: $0) })) {
+                        Text("Auto").tag(false)
+                        Text("Cool").tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+                    Button { model.setUpFanHelper() } label: { Image(systemName: "gearshape.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain).help("Reinstall or remove the fan helper").accessibilityLabel("Reinstall or remove the fan helper")
+                } else {
+                    Button("Install…") { model.setUpFanHelper() }.controlSize(.small)
                 }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
             }
             Divider()
 
@@ -123,7 +129,6 @@ struct Panel: View {
         case .starting: "Starting…"
         case .cool: "Keeping the Mac cool"
         case .failed: "Failed, so on Auto"
-        case .missing: "Needs the fan helper"
         }
     }
 

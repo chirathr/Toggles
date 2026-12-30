@@ -5,9 +5,9 @@ import XPC
 /// If Toggles quits or crashes, macOS closes it, and the helper gives the fans back.
 @MainActor
 final class FanLink {
-    enum State: Equatable { case automatic, starting, cool, failed, missing }
+    enum State: Equatable { case automatic, starting, cool, failed }
 
-    /// Where Fans/install.sh puts the helper. Toggles can't read it, only see that it is there.
+    /// Where Fan Helper Setup puts the helper. Toggles can't read it, only see that it is there.
     static var isInstalled: Bool { access("/Library/PrivilegedHelperTools/local.toggles.fans", F_OK) == 0 || errno != ENOENT }
 
     private(set) var state = State.automatic { didSet { if state != oldValue { onChange(state) } } }
@@ -16,8 +16,7 @@ final class FanLink {
     private var retries = 0
 
     func start() {
-        guard connection == nil else { return }
-        guard Self.isInstalled else { state = .missing; return }
+        guard connection == nil, Self.isInstalled else { return }
         retries = 1
         connect()
     }

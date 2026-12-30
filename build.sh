@@ -16,7 +16,8 @@ run_tests() {  # name, then the files it tests
 }
 for part in Flip Button Mice Awake; do run_tests $part "Sources/$part.swift"; done
 run_tests Readings Sources/{Readings,SensorMessage}.swift
-run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/{FanControl,FanWriter}.swift
+run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift
+run_tests Setup Fans/Setup/Steps.swift
 ok=1
 for pid in $pids; do wait $pid || ok=0; done
 cat build/*.log
@@ -28,6 +29,25 @@ cp Info.plist "$app/Contents/Info.plist"
 mkdir "$app/Contents/Resources"
 cp Icon/Toggles.icns "$app/Contents/Resources/"
 
+no_foreign_libraries() { ! otool -L "$1" | tail -n +2 | awk '{print $1}' | grep -vE '^(/System/Library/Frameworks|/usr/lib)/' || fail "$1 links to a non-Apple library" }
+
+# The fan helper, inside the app that sets it up, inside Toggles.
+setup="$app/Contents/Helpers/Fan Helper Setup.app"
+helper="$setup/Contents/Resources/local.toggles.fans"
+mkdir -p "$setup/Contents/"{MacOS,Resources}
+xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Sources/{SensorMessage,SensorChip}.swift Fans/Helper/*.swift -o "$helper"
+codesign --force --sign - --options runtime --identifier local.toggles.fans "$helper"
+codesign --verify --strict "$helper" || fail "bad helper signature"
+no_foreign_libraries "$helper"
+nm -u "$helper" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|fork|dlopen|fopen|open|unlink|rename|chmod|chown)$|NSURLSession|NSTask|NSFileManager|NSKeyedUnarchiver' && fail "the helper uses something it shouldn't"
+cp Fans/Helper/local.toggles.fans.plist Icon/Toggles.icns "$setup/Contents/Resources/"
+xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Fans/Setup/*.swift -o "$setup/Contents/MacOS/Fan Helper Setup"
+cp Fans/Setup/Info.plist "$setup/Contents/"
+plutil -replace FanHelperHash -string "$(codesign -dvvv "$helper" 2>&1 | sed -n 's/^CDHash=//p')" "$setup/Contents/Info.plist"
+codesign --force --sign - --options runtime "$setup"
+codesign --verify --strict "$setup" || fail "bad setup signature"
+no_foreign_libraries "$setup/Contents/MacOS/Fan Helper Setup"
+
 # Signed for this Mac only ("-"), with the hardened runtime (blocks code injection) and the sandbox.
 codesign --force --sign - --options runtime --entitlements Toggles.entitlements "$app"
 
@@ -36,16 +56,8 @@ codesign --verify --strict "$app" || fail "bad signature"
 codesign -dv "$app" 2>&1 | grep -q 'flags=.*runtime' || fail "hardened runtime is off"
 ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -convert json -o - - | tr -d '{}' | tr ',' '\n' | sort | paste -sd, -)
 [[ $ents == '"com.apple.security.app-sandbox":true,"com.apple.security.device.usb":true,"com.apple.security.temporary-exception.iokit-user-client-class":["AppleSMCClient"],"com.apple.security.temporary-exception.mach-lookup.global-name":["local.toggles.fans"]' ]] || fail "unexpected entitlements: $ents"
-otool -L "$bin" | tail -n +2 | awk '{print $1}' | grep -vE '^(/System/Library/Frameworks|/usr/lib)/' && fail "links to a non-Apple library"
+no_foreign_libraries "$bin"
 nm -u "$bin" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|dlopen|CGEventPost|AXUIElement|CGWindowList|CGDisplay)|NSURLSession|NSTask|NSPasteboard|Sec(Item|Keychain)' && fail "uses something it shouldn't"
-
-# The fan helper, which install.sh leaves out. Fans/install.sh installs it.
-helper=build/local.toggles.fans
-xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Sources/{SensorMessage,SensorChip}.swift Fans/*.swift -o "$helper"
-codesign --force --sign - --options runtime --identifier local.toggles.fans "$helper"
-codesign --verify --strict "$helper" || fail "bad helper signature"
-otool -L "$helper" | tail -n +2 | awk '{print $1}' | grep -vE '^(/System/Library/Frameworks|/usr/lib)/' && fail "the helper links to a non-Apple library"
-nm -u "$helper" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|fork|dlopen|fopen|open|unlink|rename|chmod|chown)$|NSURLSession|NSTask|NSFileManager|NSKeyedUnarchiver' && fail "the helper uses something it shouldn't"
 
 print "Built $app"
 codesign -dvvv "$app" 2>&1 | grep '^CDHash='
