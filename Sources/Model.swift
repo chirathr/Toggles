@@ -9,6 +9,9 @@ final class Model: ObservableObject {
     @Published var thumbOn: Bool
     @Published var linesPerTick: Int
     @Published var needsPermission = false
+    @Published var awakeOn = false
+    @Published var awakeTime: AwakeTime
+    @Published var awakeUntil: Date?
     @Published var startsAtLogin = false
     @Published var loginProblem: String?
 
@@ -17,12 +20,15 @@ final class Model: ObservableObject {
     private let receiver = Receiver()
     private var button = ThumbButton()
     private var permissionTimer: Timer?
+    private let awake = Awake()
+    private var awakeTimer: Timer?
 
     init() {
         settings.register(defaults: ["wheelOn": true, "thumbOn": true, "linesPerTick": 3])
         wheelOn = settings.bool(forKey: "wheelOn")
         thumbOn = settings.bool(forKey: "thumbOn")
         linesPerTick = min(max(settings.integer(forKey: "linesPerTick"), 0), 10)
+        awakeTime = AwakeTime(rawValue: settings.integer(forKey: "awakeMinutes")) ?? .forever
     }
 
     /// Called once, when the app opens.
@@ -37,7 +43,10 @@ final class Model: ObservableObject {
         receiver.start()
 
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.setUpMice() }
+            MainActor.assumeIsolated {
+                self?.setUpMice()
+                self?.endAwakeIfOver()  // the time may have run out while the Mac was asleep
+            }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if let self, self.thumbOn { self.perform(self.button.release()) } }
@@ -115,11 +124,42 @@ final class Model: ObservableObject {
         }
     }
 
+    // MARK: Keep awake (always off when the app opens)
+
+    func setAwake(on: Bool) {
+        if on { _ = awake.start(awakeTime) } else { awake.stop() }
+        awakeChanged()
+    }
+
+    func setAwakeTime(_ time: AwakeTime) {
+        awakeTime = time
+        settings.set(time.rawValue, forKey: "awakeMinutes")
+        if awakeOn { setAwake(on: true) }  // count from now
+    }
+
+    private func endAwakeIfOver() {
+        if awake.isOver() { setAwake(on: false) }
+    }
+
+    private func awakeChanged() {
+        awakeOn = awake.isOn
+        awakeUntil = awake.until
+        awakeTimer?.invalidate()
+        awakeTimer = nil
+        guard let until = awake.until else { return }
+        let timer = Timer(fire: until, interval: 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.endAwakeIfOver() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        awakeTimer = timer
+    }
+
     // MARK: Panel and login
 
     func panelOpened() {
         refreshMice()
         updateLogin()
+        endAwakeIfOver()
     }
 
     func setStartsAtLogin(_ on: Bool) {

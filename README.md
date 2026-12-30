@@ -7,6 +7,7 @@ A small menu bar app for Logitech mice on macOS. No updater, no network, no thir
 - **Opens Mission Control from the thumb button** of an MX Master, like swiping up with three fingers. Other mice are never
   sent anything about their buttons
 - **Shows which mice are connected** and their battery levels
+- **Keeps the Mac awake** when you ask it to, for a set time or until you turn it off
 
 ## Install
 
@@ -39,6 +40,14 @@ unchanged code again keeps it.
   mouse off and on to get the button's usual action back.
 - Open the app itself, not the binary inside it from a terminal. macOS would then check the terminal's permission.
 
+## Keep Mac awake
+
+This stops the screen turning off and the Mac sleeping when idle. The menu bar icon becomes a cup while it is on.
+
+- The screen won't lock by itself, so lock it with Ctrl+Cmd+Q when you step away.
+- Closing a MacBook's lid still puts it to sleep.
+- It is always off when the app opens, and macOS cancels it if the app quits. It needs no permission.
+
 ## Security
 
 The permission is broad, and macOS has no narrower one for changing scroll events. So the app is limited in other ways:
@@ -49,7 +58,7 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 - **Hardened runtime.** Other programs can't inject code into it.
 - **Signed ad hoc.** macOS recognises the app by its code hash, so a changed copy doesn't inherit the permission, and
   there is no signing key to steal.
-- **It stores only its own settings**: what is on, and the tick size.
+- **It stores only its own settings**: what is on, the tick size, and how long to stay awake.
 - `build.sh` refuses to produce an app that has unexpected entitlements, non-Apple libraries, or calls to a list of
   sensitive functions. That list is a safety net against mistakes, not a proof.
 
@@ -60,6 +69,7 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Flip.swift` | Reverses one scroll event (tested) |
 | `Button.swift` | Thumb button messages (tested) |
 | `Mice.swift` | Names, batteries and connections (tested) |
+| `Awake.swift` | Keeps the Mac awake (tested) |
 | `Wheel.swift` | Gets scroll events from macOS. The only part that uses the permission |
 | `Receiver.swift` | Talks to the USB receiver |
 | `Model.swift` | Settings, and connecting the parts |
