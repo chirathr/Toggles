@@ -12,6 +12,7 @@ final class Model: ObservableObject {
     @Published var awakeOn = false
     @Published var awakeTime: AwakeTime
     @Published var awakeUntil: Date?
+    @Published var cupShown: Bool
     @Published var startsAtLogin = false
     @Published var loginProblem: String?
 
@@ -22,13 +23,18 @@ final class Model: ObservableObject {
     private var permissionTimer: Timer?
     private let awake = Awake()
     private var awakeTimer: Timer?
+    private lazy var cup = Cup { [weak self] in
+        guard let self else { return }
+        self.setAwake(on: !self.awakeOn)
+    }
 
     init() {
-        settings.register(defaults: ["wheelOn": true, "thumbOn": true, "linesPerTick": 3])
+        settings.register(defaults: ["wheelOn": true, "thumbOn": true, "linesPerTick": 3, "cupShown": true])
         wheelOn = settings.bool(forKey: "wheelOn")
         thumbOn = settings.bool(forKey: "thumbOn")
         linesPerTick = min(max(settings.integer(forKey: "linesPerTick"), 0), 10)
         awakeTime = AwakeTime(rawValue: settings.integer(forKey: "awakeMinutes")) ?? .forever
+        cupShown = settings.bool(forKey: "cupShown")
     }
 
     /// Called once, when the app opens.
@@ -50,6 +56,10 @@ final class Model: ObservableObject {
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if let self, self.thumbOn { self.perform(self.button.release()) } }
+        }
+        // The menu bar isn't ready for a second icon until the app has finished opening.
+        NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateCup() }
         }
         updateLogin()
     }
@@ -137,6 +147,23 @@ final class Model: ObservableObject {
         if awakeOn { setAwake(on: true) }  // count from now
     }
 
+    func setCup(shown: Bool) {
+        cupShown = shown
+        settings.set(shown, forKey: "cupShown")
+        updateCup()
+    }
+
+    private func updateCup() {
+        cup.show(cupShown)
+        cup.update(on: awakeOn, detail: awakeDetail)
+    }
+
+    var awakeDetail: String {
+        guard awakeOn else { return "Off" }
+        guard let awakeUntil else { return "On until you turn it off" }
+        return "On until \(awakeUntil.formatted(date: .omitted, time: .shortened))"
+    }
+
     private func endAwakeIfOver() {
         if awake.isOver() { setAwake(on: false) }
     }
@@ -144,6 +171,7 @@ final class Model: ObservableObject {
     private func awakeChanged() {
         awakeOn = awake.isOn
         awakeUntil = awake.until
+        updateCup()
         awakeTimer?.invalidate()
         awakeTimer = nil
         guard let until = awake.until else { return }

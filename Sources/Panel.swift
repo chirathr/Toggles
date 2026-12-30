@@ -36,7 +36,7 @@ struct Panel: View {
             }
 
             Divider()
-            row("cup.and.saucer", "Keep Mac awake", awakeDetail) {
+            row("cup.and.saucer", "Keep Mac awake", model.awakeOn ? model.awakeDetail : "Stops the screen turning off") {
                 Toggle("Keep Mac awake", isOn: Binding(get: { model.awakeOn }, set: { model.setAwake(on: $0) }))
             }
             Picker("How long", selection: Binding(get: { model.awakeTime }, set: { model.setAwakeTime($0) })) {
@@ -46,6 +46,9 @@ struct Panel: View {
             .controlSize(.small)
             .fixedSize()
             .padding(.leading, 30)
+            row("menubar.rectangle", "Cup in menu bar", "One click to stay awake") {
+                Toggle("Cup in menu bar", isOn: Binding(get: { model.cupShown }, set: { model.setCup(shown: $0) }))
+            }
 
             Divider()
             row("power", "Start at login", nil) {
@@ -71,12 +74,6 @@ struct Panel: View {
         case 1: "Tick size: 1 line"
         default: "Tick size: \(model.linesPerTick) lines"
         }
-    }
-
-    private var awakeDetail: String {
-        guard model.awakeOn else { return "Stops the screen turning off" }
-        guard let until = model.awakeUntil else { return "On. The screen won't lock by itself" }
-        return "On until \(until.formatted(date: .omitted, time: .shortened))"
     }
 
     private func heading(_ text: String) -> some View {

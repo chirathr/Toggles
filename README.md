@@ -42,6 +42,9 @@ unchanged code again keeps it.
 
 ## Keep Mac awake
 
+Click the **cup** in the menu bar to turn this on or off. The cup is full while it is on. The panel has the same switch,
+sets how long it lasts, and can hide the cup.
+
 This stops the screen turning off and the Mac sleeping when idle. The lower switch in the menu bar icon
 turns on while this is active.
 
@@ -59,7 +62,8 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 - **Hardened runtime.** Other programs can't inject code into it.
 - **Signed ad hoc.** macOS recognises the app by its code hash, so a changed copy doesn't inherit the permission, and
   there is no signing key to steal.
-- **It stores only its own settings**: what is on, the tick size, and how long to stay awake.
+- **It stores only its own settings**: what is on, the tick size, and how long to stay awake, and
+  whether and where the cup is shown.
 - `build.sh` refuses to produce an app that has unexpected entitlements, non-Apple libraries, or calls to a list of
   sensitive functions. That list is a safety net against mistakes, not a proof.
 
@@ -71,6 +75,7 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Button.swift` | Thumb button messages (tested) |
 | `Mice.swift` | Names, batteries and connections (tested) |
 | `Awake.swift` | Keeps the Mac awake (tested) |
+| `Cup.swift` | The cup in the menu bar |
 | `Wheel.swift` | Gets scroll events from macOS. The only part that uses the permission |
 | `Receiver.swift` | Talks to the USB receiver |
 | `Model.swift` | Settings, and connecting the parts |
