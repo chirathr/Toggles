@@ -1,0 +1,120 @@
+import SwiftUI
+
+struct Panel: View {
+    @ObservedObject var model: Model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            heading("Mice")
+            if model.mice.known.isEmpty {
+                Text("No mouse found on a Logitech Bolt receiver. Move the mouse to wake it.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(model.mice.known) { MouseRow(mouse: $0) }
+
+            Divider()
+            row("arrow.up.arrow.down", "Reverse mouse wheel", "The trackpad isn't affected") {
+                Toggle("Reverse mouse wheel", isOn: Binding(get: { model.wheelOn }, set: { model.setWheel(on: $0) }))
+            }
+            if model.wheelOn {
+                if model.needsPermission {
+                    VStack(alignment: .leading, spacing: 6) {
+                        warning("Needs permission: Privacy & Security → System & App Protection Override → + → MouseMenu.")
+                        Button("Open Privacy & Security") { model.openPrivacySettings() }.controlSize(.small)
+                    }
+                    .padding(.leading, 30)
+                } else {
+                    Stepper(value: Binding(get: { model.linesPerTick }, set: { model.setLinesPerTick($0) }), in: 0...10) {
+                        Text(tickSize).font(.callout).monospacedDigit()
+                    }
+                    .controlSize(.small)
+                    .padding(.leading, 30)
+                }
+            }
+            row("hand.point.up.left", "Thumb button", "Opens Mission Control") {
+                Toggle("Thumb button", isOn: Binding(get: { model.thumbOn }, set: { model.setThumb(on: $0) }))
+            }
+
+            Divider()
+            row("power", "Start at login", nil) {
+                Toggle("Start at login", isOn: Binding(get: { model.startsAtLogin }, set: { model.setStartsAtLogin($0) }))
+            }
+            if let problem = model.loginProblem { warning(problem) }
+
+            Divider()
+            HStack {
+                Text("Quitting turns everything off").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Quit") { NSApplication.shared.terminate(nil) }.controlSize(.small)
+            }
+        }
+        .padding(14)
+        .frame(width: 300)
+        .onAppear { model.panelOpened() }
+    }
+
+    private var tickSize: String {
+        switch model.linesPerTick {
+        case 0: "Tick size: set by macOS"
+        case 1: "Tick size: 1 line"
+        default: "Tick size: \(model.linesPerTick) lines"
+        }
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+    }
+
+    private func warning(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func row(_ icon: String, _ title: String, _ detail: String?, @ViewBuilder control: () -> some View) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).frame(width: 20).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 8)
+            control().labelsHidden().toggleStyle(.switch).controlSize(.small)
+        }
+    }
+}
+
+struct MouseRow: View {
+    let mouse: Mouse
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: mouse.connected ? "computermouse.fill" : "computermouse").frame(width: 20)
+                .foregroundStyle(mouse.connected ? Color.accentColor : .secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(mouse.name ?? "Mouse").lineLimit(1)
+                Text(mouse.connected ? "Connected" : "Asleep or off").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if let percent = mouse.percent {
+                HStack(spacing: 4) {
+                    Text("\(percent)%").monospacedDigit()
+                    Image(systemName: symbol(percent))
+                }
+                .foregroundStyle(percent <= 20 && !mouse.charging ? Color.red : .primary)
+            }
+        }
+        .opacity(mouse.connected ? 1 : 0.6)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func symbol(_ percent: Int) -> String {
+        if mouse.charging { return "battery.100percent.bolt" }
+        switch percent {
+        case ...12: return "battery.0percent"
+        case ...37: return "battery.25percent"
+        case ...62: return "battery.50percent"
+        case ...87: return "battery.75percent"
+        default: return "battery.100percent"
+        }
+    }
+}

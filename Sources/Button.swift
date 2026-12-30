@@ -55,6 +55,11 @@ struct ThumbButton {
         return []
     }
 
+    /// Gives the button its usual action back.
+    func release() -> [Action] {
+        buttons.sorted { $0.key < $1.key }.map { message($0.key, $0.value, 0x3B, [UInt8(Self.control >> 8), UInt8(Self.control & 0xFF), 0x02]) }
+    }
+
     private func message(_ slot: UInt8, _ feature: UInt8, _ call: UInt8, _ values: [UInt8]) -> Action {
         let start = [0x11, slot, feature, call] + values
         return .send(start + [UInt8](repeating: 0, count: 20 - start.count))

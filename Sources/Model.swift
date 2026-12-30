@@ -1,0 +1,138 @@
+import AppKit
+import ServiceManagement
+
+/// Connects the settings in the panel to the parts that do the work.
+@MainActor
+final class Model: ObservableObject {
+    @Published var mice = Mice()
+    @Published var wheelOn: Bool
+    @Published var thumbOn: Bool
+    @Published var linesPerTick: Int
+    @Published var needsPermission = false
+    @Published var startsAtLogin = false
+    @Published var loginProblem: String?
+
+    private let settings = UserDefaults.standard
+    private let wheel = Wheel()
+    private let receiver = Receiver()
+    private var button = ThumbButton()
+    private var permissionTimer: Timer?
+
+    init() {
+        settings.register(defaults: ["wheelOn": true, "thumbOn": true, "linesPerTick": 3])
+        wheelOn = settings.bool(forKey: "wheelOn")
+        thumbOn = settings.bool(forKey: "thumbOn")
+        linesPerTick = min(max(settings.integer(forKey: "linesPerTick"), 0), 10)
+    }
+
+    /// Called once, when the app opens.
+    func start() {
+        Wheel.linesPerTick.store(linesPerTick, ordering: .relaxed)
+        Wheel.onPause = { [weak self] in if self?.wheelOn == true { self?.startWheel() } }
+        if wheelOn { startWheel() }
+
+        receiver.onConnect = { [weak self] in self?.setUpMice() }
+        receiver.onDisconnect = { [weak self] in self?.mice.disconnectAll() }
+        receiver.onReport = { [weak self] in self?.handle($0) }
+        receiver.start()
+
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.setUpMice() }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self, self.thumbOn { self.perform(self.button.release()) } }
+        }
+        updateLogin()
+    }
+
+    // MARK: Wheel
+
+    func setWheel(on: Bool) {
+        wheelOn = on
+        settings.set(on, forKey: "wheelOn")
+        if on { startWheel() } else { wheel.stop(); permissionGranted() }
+    }
+
+    func setLinesPerTick(_ lines: Int) {
+        linesPerTick = min(max(lines, 0), 10)
+        settings.set(linesPerTick, forKey: "linesPerTick")
+        Wheel.linesPerTick.store(linesPerTick, ordering: .relaxed)
+    }
+
+    private func startWheel() {
+        if wheel.start() { return permissionGranted() }
+        needsPermission = true
+        guard permissionTimer == nil else { return }
+        // Keep trying, so that it starts by itself once the permission is given.
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.startWheel() }
+        }
+    }
+
+    private func permissionGranted() {
+        needsPermission = false
+        permissionTimer?.invalidate()
+        permissionTimer = nil
+    }
+
+    func openPrivacySettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy")!)
+    }
+
+    // MARK: Thumb button and mice
+
+    func setThumb(on: Bool) {
+        thumbOn = on
+        settings.set(on, forKey: "thumbOn")
+        if on { setUpButton() } else { perform(button.release()); button = ThumbButton() }
+    }
+
+    private func setUpMice() {
+        refreshMice()
+        if thumbOn { setUpButton() }
+    }
+
+    private func setUpButton() {
+        for slot in ThumbButton.slots { perform(button.setUp(slot: slot)) }
+    }
+
+    private func refreshMice() {
+        for slot in Mice.slots { mice.refresh(slot: slot).forEach(receiver.send) }
+    }
+
+    private func handle(_ report: [UInt8]) {
+        var updated = mice
+        updated.handle(report).forEach(receiver.send)
+        if updated != mice { mice = updated }  // redraw only when something changed
+        if thumbOn { perform(button.handle(report)) }
+    }
+
+    private func perform(_ actions: [Action]) {
+        for action in actions {
+            switch action {
+            case .send(let bytes): receiver.send(bytes)
+            case .showMissionControl: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Mission Control.app"))
+            }
+        }
+    }
+
+    // MARK: Panel and login
+
+    func panelOpened() {
+        refreshMice()
+        updateLogin()
+    }
+
+    func setStartsAtLogin(_ on: Bool) {
+        loginProblem = nil
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            loginProblem = "Couldn't change this. Use System Settings → General → Login Items."
+        }
+        if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+        updateLogin()
+    }
+
+    private func updateLogin() { startsAtLogin = SMAppService.mainApp.status == .enabled }
+}
