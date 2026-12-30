@@ -82,9 +82,12 @@ enum Icon {
         path.stroke()
     }
 
-    private nonisolated static func symbol(_ name: String, size: CGFloat, weight: NSFont.Weight) -> NSImage? {
+    // Kept, because preparing them is slower than drawing everything else together.
+    private static let bolt = symbol("bolt.fill", size: 9.5), plug = symbol("powerplug.portrait.fill", size: 10)
+
+    private static func symbol(_ name: String, size: CGFloat) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: size, weight: weight).applying(.init(paletteColors: [ink])))
+            .withSymbolConfiguration(.init(pointSize: size, weight: .semibold).applying(.init(paletteColors: [ink])))
     }
 
     /// Two switches, for when there is nothing else to click to open the panel.
@@ -117,10 +120,10 @@ enum Icon {
     /// A bolt means charging, and a plug means plugged in but holding.
     static func battery(_ battery: MacBattery) -> Piece {
         let words = text(["\(battery.percent)%", battery.time].compactMap { $0 })
-        let symbol: String? = switch battery.source {
+        let symbol: NSImage? = switch battery.source {
         case .battery: nil
-        case .charging: "bolt.fill"
-        case .holding: "powerplug.portrait.fill"
+        case .charging: bolt
+        case .holding: plug
         }
         return Piece(width: words.width + 4 + 27) { x in
             words.draw(x)
@@ -129,7 +132,7 @@ enum Icon {
     }
 
     /// 27 x 12 points.
-    private nonisolated static func drawBattery(_ percent: Int, low: Bool, symbol name: String?) {
+    private nonisolated static func drawBattery(_ percent: Int, low: Bool, symbol: NSImage?) {
         ink.withAlphaComponent(0.6).set()
         let outline = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 23, height: 11), xRadius: 3.5, yRadius: 3.5)
         outline.lineWidth = 1
@@ -139,9 +142,9 @@ enum Icon {
         let level = max((20 * CGFloat(min(max(percent, 0), 100)) / 100).rounded(), 2)
         NSBezierPath(roundedRect: NSRect(x: 2, y: 2, width: level, height: 8), xRadius: min(2, level / 2), yRadius: 2).fill()
 
-        guard let name, let picture = symbol(name, size: name.hasPrefix("powerplug") ? 10 : 9.5, weight: .semibold) else { return }
-        let place = NSPoint(x: (12 - picture.size.width / 2).rounded(), y: (6 - picture.size.height / 2).rounded())
-        for _ in 1...2 { picture.draw(at: place, from: .zero, operation: .sourceOver, fraction: 1) }  // twice, to stand out
+        guard let symbol else { return }
+        let place = NSPoint(x: (12 - symbol.size.width / 2).rounded(), y: (6 - symbol.size.height / 2).rounded())
+        for _ in 1...2 { symbol.draw(at: place, from: .zero, operation: .sourceOver, fraction: 1) }  // twice, to stand out
     }
 
     private nonisolated static func moved(_ x: CGFloat, _ y: CGFloat, _ draw: () -> Void) {
