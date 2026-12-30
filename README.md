@@ -46,8 +46,8 @@ unchanged code again keeps it.
 
 ## Keep Mac awake
 
-Click the **cup** in the menu bar to turn this on or off. The cup is full while it is on. The panel has the same switch,
-sets how long it lasts, and can hide the cup.
+Click the **cup** in the menu bar to turn this on or off. While it is on, the cup is full and its steam is solid. The panel
+has the same switch, sets how long it lasts, and can hide the cup.
 
 This stops the screen turning off and the Mac sleeping when idle.
 

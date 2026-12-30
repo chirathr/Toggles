@@ -29,36 +29,57 @@ enum Icon {
         return image
     }
 
-    /// An espresso cup on a saucer. Only the filling changes, so it never moves: it is full while the Mac is being kept awake.
+    /// A steaming cup on a saucer. While the Mac is being kept awake it is full, with a shine, and the steam is solid.
+    /// Otherwise it is empty and the steam is faint. Its size and place stay the same, so it never moves.
     static func cup(full: Bool) -> Piece {
-        Piece(width: 17) { x in moved(x, 5) { drawCup(full: full) } }
+        Piece(width: 17) { x in moved(x, 2) { drawCup(full: full) } }
     }
 
-    /// 17 x 12 points.
+    /// 17 x 18 points.
     private nonisolated static func drawCup(full: Bool) {
         // The ink is slightly see-through, so draw it solid and fade the whole cup, or overlaps would show.
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.setAlpha(ink.cgColor.alpha)
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         defer { context.endTransparencyLayer() }
-        ink.withAlphaComponent(1).set()
+        let solid = ink.withAlphaComponent(1)
+        solid.set()
         NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 14, height: 1.5), xRadius: 0.75, yRadius: 0.75).fill()
+
         let bowl = NSBezierPath()
-        bowl.move(to: NSPoint(x: 0.75, y: 11.25))
-        bowl.line(to: NSPoint(x: 13.25, y: 11.25))
-        bowl.curve(to: NSPoint(x: 7, y: 3.75), controlPoint1: NSPoint(x: 13.25, y: 6.5), controlPoint2: NSPoint(x: 10.9, y: 3.75))
-        bowl.curve(to: NSPoint(x: 0.75, y: 11.25), controlPoint1: NSPoint(x: 3.1, y: 3.75), controlPoint2: NSPoint(x: 0.75, y: 6.5))
+        bowl.move(to: NSPoint(x: 0.75, y: 10.25))
+        bowl.line(to: NSPoint(x: 13.25, y: 10.25))
+        bowl.curve(to: NSPoint(x: 7, y: 3.25), controlPoint1: NSPoint(x: 13.25, y: 5.9), controlPoint2: NSPoint(x: 10.9, y: 3.25))
+        bowl.curve(to: NSPoint(x: 0.75, y: 10.25), controlPoint1: NSPoint(x: 3.1, y: 3.25), controlPoint2: NSPoint(x: 0.75, y: 5.9))
         bowl.close()
-        if full { bowl.fill() }
-        let handle = NSBezierPath()
-        handle.move(to: NSPoint(x: 13.2, y: 10.4))
-        handle.curve(to: NSPoint(x: 11.7, y: 6), controlPoint1: NSPoint(x: 17.7, y: 11), controlPoint2: NSPoint(x: 16.7, y: 5.8))
-        for line in [bowl, handle] {
-            line.lineWidth = 1.5
-            line.lineCapStyle = .round
-            line.lineJoinStyle = .round
-            line.stroke()
+        stroke(bowl, 1.5)
+        stroke(curve((13.2, 9.4), (17.7, 10), (16.7, 5.1), (11.8, 5.3)), 1.5)  // the handle
+
+        if full {
+            bowl.fill()
+            context.setBlendMode(.destinationOut)  // the shine is cut out
+            stroke(curve((2.7, 8.3), (2.9, 7), (3.7, 5.9), (4.8, 5.2)), 1.2)
+            context.setBlendMode(.normal)
         }
+
+        solid.withAlphaComponent(full ? 1 : 0.3).set()
+        for x in [4.6, 9.2] { stroke(curve((x, 12.7), (x + 1.9, 14.2), (x - 1.9, 15.4), (x, 16.8)), 1.3) }
+    }
+
+    private nonisolated static func curve(_ start: (Double, Double), _ control1: (Double, Double), _ control2: (Double, Double),
+                                          _ end: (Double, Double)) -> NSBezierPath {
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: start.0, y: start.1))
+        path.curve(to: NSPoint(x: end.0, y: end.1), controlPoint1: NSPoint(x: control1.0, y: control1.1),
+                   controlPoint2: NSPoint(x: control2.0, y: control2.1))
+        return path
+    }
+
+    private nonisolated static func stroke(_ path: NSBezierPath, _ width: CGFloat) {
+        path.lineWidth = width
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        path.stroke()
     }
 
     private nonisolated static func symbol(_ name: String, size: CGFloat, weight: NSFont.Weight) -> NSImage? {
