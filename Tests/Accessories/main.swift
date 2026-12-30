@@ -14,7 +14,7 @@ let mac: [String: Any] = ["Type": "InternalBattery", "Name": "InternalBattery-0"
 var list = Accessory.list(from: [mac, source(3, "WH-1000XM3", 10), box, earbuds, source(4, "MX Master 3S", 60, "Mouse", ["Is Present": NSNull()])])
 check(list.map(\.name) == ["Earbuds", "MX Master 3S", "WH-1000XM3"], "lists accessories, but not the Mac's own battery")
 check(list[0].detail == "L 32%  R 30%  Case 100%" && list[0].percent == 30 && !list[0].charging, "earbuds include their parts and case")
-check(list[2].detail == "Connected" && list[2].percent == 10, "headphones without parts are simply connected")
+check(list[2].detail == nil && list[2].percent == 10, "headphones without parts need no more words")
 check(list.map(\.symbol) == ["headphones", "computermouse.fill", "headphones"], "each kind has its own picture")
 list = Accessory.list(from: [box])
 check(list.map(\.name) == ["Earbuds Case"] && list[0].charging, "a case by itself is still shown")

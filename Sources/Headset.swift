@@ -26,9 +26,9 @@ struct Headset: Equatable {
         return Self.question(Self.link, to: 0x21)
     }
 
-    var detail: String {
+    var detail: String? {
         let parts = [charging ? "Charging" : nil, volumePercent.map { "Volume \($0)%" }].compactMap { $0 }
-        return parts.isEmpty ? "Connected" : parts.joined(separator: "  ")
+        return parts.isEmpty ? nil : parts.joined(separator: "  ")
     }
 
     /// Takes in one whole message. Returns false if it was about something else.

@@ -1,6 +1,16 @@
 import AppKit
 import ServiceManagement
 
+/// Parts of the panel that can be opened. Of the sections, one at a time, so that the panel never outgrows the screen.
+enum PanelPart: String {
+    case details, awake, wheel, thumb, devices, apps, network, settings
+
+    var isSection: Bool { [.devices, .apps, .network, .settings].contains(self) }
+    /// These stay open for next time. The others start closed, and read nothing until they are opened.
+    static let remembered: [PanelPart] = [.details, .devices]
+    var setting: String { rawValue + "Open" }
+}
+
 /// Connects the settings in the panel to the parts that do the work.
 @MainActor
 final class Model: ObservableObject {
@@ -20,9 +30,14 @@ final class Model: ObservableObject {
     @Published var coolFans: Bool
     @Published var fanState = FanLink.State.automatic
     @Published var fanHelperInstalled = FanLink.isInstalled
+    @Published var open: Set<PanelPart> = []
+    @Published var stayActive = StayActiveTime.off
+    @Published var stayActiveFailed = false
     @Published var startsAtLogin = false
     @Published var loginProblem: String?
 
+    let topApps = TopApps()
+    let network = NetworkWatch()
     private let settings = UserDefaults.standard
     private let wheel = Wheel()
     private let receiver = Receiver()
@@ -31,6 +46,7 @@ final class Model: ObservableObject {
     private var button = ThumbButton()
     private var permissionTimer: Timer?
     private let awake = Awake()
+    private let pointer = StayActive()
     private var awakeTimer: Timer?
     private let fans = FanLink()
     private let sensors = Sensors()
@@ -46,6 +62,7 @@ final class Model: ObservableObject {
         linesPerTick = min(max(settings.integer(forKey: "linesPerTick"), 0), 10)
         coolFans = settings.bool(forKey: "coolFans")
         awakeTime = AwakeTime(rawValue: settings.integer(forKey: "awakeMinutes")) ?? .forever
+        open = Self.rememberedParts
         shown = Set(BarPart.allCases.filter { UserDefaults.standard.bool(forKey: $0.rawValue) })
     }
 
@@ -84,6 +101,7 @@ final class Model: ObservableObject {
                 MainActor.assumeIsolated { self?.screen(off: off) }
             }
         }
+        pointer.onResult = { [weak self] worked in if self?.stayActiveFailed == worked { self?.stayActiveFailed = !worked } }
         fans.onChange = { [weak self] state in
             self?.fanState = state
             if state == .failed { self?.coolFans = false }  // so that Cool can be chosen again. The setting is kept
@@ -215,8 +233,20 @@ final class Model: ObservableObject {
 
     var awakeDetail: String {
         guard awakeOn else { return "Off" }
-        guard let awakeUntil else { return "On until you turn it off" }
-        return "On until \(awakeUntil.formatted(date: .omitted, time: .shortened))"
+        let active = stayActive == .off ? "" : ", staying active"
+        guard let awakeUntil else { return (active.isEmpty ? "On until you turn it off" : "On") + active }
+        return "On until \(awakeUntil.formatted(date: .omitted, time: .shortened))\(active)"
+    }
+
+    /// Works only while the Mac is kept awake, so choosing it turns that on. Always off when the app opens.
+    func setStayActive(_ time: StayActiveTime) {
+        stayActive = time
+        if time != .off, !awakeOn { setAwake(on: true) } else { updatePointer() }
+    }
+
+    private func updatePointer() {
+        stayActiveFailed = awakeOn && stayActive != .off && !StayActive.isAllowed
+        pointer.start(awakeOn ? stayActive : .off)
     }
 
     private func endAwakeIfOver() {
@@ -226,6 +256,7 @@ final class Model: ObservableObject {
     private func awakeChanged() {
         awakeOn = awake.isOn
         awakeUntil = awake.until
+        updatePointer()
         awakeTimer?.invalidate()
         awakeTimer = nil
         guard let until = awake.until else { return }
@@ -285,9 +316,9 @@ final class Model: ObservableObject {
     private func readSensors() {
         var now = readings
         if panelOpen {
-            now = sensors.readAll(battery: readings.battery)
+            now = sensors.readAll(battery: readings.battery, details: open.contains(.details))
             checkFanHelper()
-            headsetLink.refresh()
+            if open.contains(.devices) { headsetLink.refresh() }
         } else {
             if shown.contains(.cpu) { now.cpu = Readings.steady(now.cpu, sensors.cpu(), within: 2) }
             if shown.contains(.power) { now.watts = Readings.steady(now.watts, sensors.watts(), within: 1) }
@@ -310,9 +341,32 @@ final class Model: ObservableObject {
     private func screen(off: Bool) {
         screenOff = off
         updateSensors()
+        updateSections()
     }
 
     // MARK: Panel and login
+
+    private static var rememberedParts: Set<PanelPart> { Set(PanelPart.remembered.filter { UserDefaults.standard.bool(forKey: $0.setting) }) }
+
+    func toggle(_ part: PanelPart) {
+        var now = open
+        if now.remove(part) == nil {
+            if part.isSection { now = now.filter { !$0.isSection } }
+            now.insert(part)
+        }
+        open = now
+        for part in PanelPart.remembered { settings.set(now.contains(part), forKey: part.setting) }
+        if part == .details || part == .devices { updateSensors() }
+        updateSections()
+    }
+
+    /// Each section works only while it can be seen.
+    private func updateSections() {
+        let visible = panelOpen && !screenOff ? open : []
+        if visible.contains(.apps) { topApps.start() } else { topApps.stop() }
+        if visible.contains(.network) { network.start() } else { network.stop() }
+        if !visible.contains(.devices) { headsetLink.close() }
+    }
 
     func panelOpened() {
         panelOpen = true
@@ -320,7 +374,9 @@ final class Model: ObservableObject {
         readAccessories()
         sensors.watchAccessories { [weak self] in self?.readAccessories() }
         updateSensors()
+        updateSections()
         if needsPermission { startWheel() }
+        if stayActiveFailed, StayActive.isAllowed { updatePointer() }
         if bluetoothMouse == .needsPermission || bluetoothMouse == .failed { bluetooth.use(thumbOn) }
         refreshMice()
         updateLogin()
@@ -330,7 +386,8 @@ final class Model: ObservableObject {
     func panelClosed() {
         panelOpen = false
         sensors.stopWatchingAccessories()
-        headsetLink.close()
+        open = Self.rememberedParts
+        updateSections()
         updateSensors()
     }
 

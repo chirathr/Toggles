@@ -8,7 +8,7 @@ struct Panel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            heading("This Mac")
+            opener(.details) { heading("This Mac") }
             readings
             Divider()
 
@@ -19,77 +19,30 @@ struct Panel: View {
                         Text("Cool").tag(true)
                     }
                     .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-                    Button { model.setUpFanHelper() } label: { Image(systemName: "gearshape.fill").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain).help("Reinstall or remove the fan helper").accessibilityLabel("Reinstall or remove the fan helper")
                 } else {
                     Button("Install…") { model.setUpFanHelper() }.controlSize(.small)
                 }
             }
-            Divider()
-
-            heading("Devices")
-            if model.receiverMice.isEmpty, model.accessories.isEmpty, model.headset == nil {
-                indented { Text("Bluetooth devices with a battery, mice on a Logitech Bolt receiver and Sony INZONE headsets appear here.").detail() }
-            }
-            ForEach(model.receiverMice) { mouse in
-                DeviceRow(symbol: "computermouse.fill", name: mouse.name ?? "Mouse", detail: mouse.connected ? "Connected" : "Asleep or off",
-                          percent: mouse.percent, charging: mouse.charging, connected: mouse.connected)
-                if mouse.connected, mouse.hasThumbButton { thumbButton }
-            }
-            ForEach(model.accessories) {
-                DeviceRow(symbol: $0.symbol, name: $0.name, detail: $0.detail, percent: $0.percent, charging: $0.charging)
-                if model.bluetoothMouse != .none, BluetoothMouse.hasThumbButton($0.name) {
-                    thumbButton
-                    if model.thumbOn { bluetoothProblem }
-                }
-            }
-            if let headset = model.headset {
-                DeviceRow(symbol: "headphones", name: "Sony INZONE", detail: headset.detail,
-                          percent: headset.percent, charging: headset.charging)
-            }
-            Divider()
-
-            row("arrow.up.arrow.down", "Reverse mouse wheel", "The trackpad isn't affected") {
-                toggle("Reverse mouse wheel", model.wheelOn) { model.setWheel(on: $0) }
-            }
-            if model.wheelOn {
-                if model.needsPermission { permission } else { tickSize }
-            }
-            Divider()
-
-            row("cup.and.saucer.fill", "Keep Mac awake", model.awakeOn ? model.awakeDetail : "Stops the screen turning off") {
+            row("cup.and.saucer.fill", "Keep Mac awake", model.awakeOn ? model.awakeDetail : "Stops the screen turning off", .awake) {
                 toggle("Keep Mac awake", model.awakeOn) { model.setAwake(on: $0) }
             }
-            indented {
-                HStack {
-                    Text("How long")
-                    Spacer(minLength: 8)
-                    Picker("How long", selection: Binding(get: { model.awakeTime }, set: { model.setAwakeTime($0) })) {
-                        ForEach(AwakeTime.allCases) { Text($0.label).tag($0) }
-                    }
-                    .labelsHidden().controlSize(.small).fixedSize()
-                }
+            if model.open.contains(.awake) { awakeOptions }
+            if model.stayActiveFailed { warning("Staying active needs the same permission as the wheel.") }
+            row("arrow.up.arrow.down", "Reverse mouse wheel", nil, .wheel) {
+                toggle("Reverse mouse wheel", model.wheelOn) { model.setWheel(on: $0) }
             }
-            indented {
-                HStack {
-                    Text("Show cup in menu bar")
-                    Spacer(minLength: 8)
-                    toggle("Show cup in menu bar", model.shown.contains(.cup)) { model.set(.cup, shown: $0) }
-                }
-            }
+            if model.open.contains(.wheel) { tickSize }
+            if model.wheelOn, model.needsPermission { permission }
             Divider()
 
-            heading("Readings in menu bar")
-            Grid(alignment: .leading, verticalSpacing: 10) {
-                GridRow { barSwitch("Battery", .battery); barSwitch("Temperature", .cpu) }
-                GridRow { barSwitch("Memory", .memory); barSwitch("Power", .power) }
-            }
-            Divider()
-
-            row("power", "Start at login", nil) {
-                toggle("Start at login", model.startsAtLogin) { model.setStartsAtLogin($0) }
-            }
-            if let problem = model.loginProblem { warning(problem) }
+            section(.devices, "headphones", "Devices") { lowBattery }
+            if model.open.contains(.devices) { devices.card() }
+            section(.apps, "chart.bar.fill", "Top apps")
+            if model.open.contains(.apps) { TopAppsList(top: model.topApps).card() }
+            section(.network, "network", "Network")
+            if model.open.contains(.network) { NetworkList(network: model.network).card() }
+            section(.settings, "gearshape.fill", "Settings")
+            if model.open.contains(.settings) { settings.card() }
             Divider()
 
             HStack {
@@ -105,42 +58,122 @@ struct Panel: View {
 
     // MARK: Parts
 
-    /// Four equal, centred columns: the Mac, its memory and its battery.
+    /// Four equal, centred columns: what matters most, and then the details of the memory, fans and battery.
     @ViewBuilder private var readings: some View {
         let now = model.readings
         HStack(spacing: 6) {
             reading(now.cpuText.map { $0 + "C" }, "CPU")
             reading(now.wattsText, "Power")
-            reading(now.memoryText, "Memory")
-            reading(now.fansText, "Fans")
-        }
-        HStack(spacing: 6) {
-            reading(now.pressure.text, "Pressure", symbol: "circle.fill", color: Color(nsColor: now.pressure.color), size: 6)
-            reading(now.availableText, "Available")
-            reading(now.compressedText, "Compressed")
-            reading(now.swapText, "Swap")
-        }
-        if let battery = now.battery {
-            HStack(spacing: 6) {
+            reading(now.memoryText, "Memory", symbol: "circle.fill", color: Color(nsColor: now.pressure.color), size: 6)
+            if let battery = now.battery {
                 reading("\(battery.percent)%", battery.shortState, symbol: batterySymbol(percent: battery.percent, charging: battery.charging),
                         color: battery.isLow ? .red : .green)
-                reading(battery.charger ?? "None", "Charger")
-                reading(battery.health.map { "\($0)%" }, "Health")
-                reading(battery.cycles.map(String.init), "Cycles")
+            }
+        }
+        if model.open.contains(.details) {
+            HStack(spacing: 6) {
+                reading(now.pressure.text, "Pressure")
+                reading(now.availableText, "Available")
+                reading(now.compressedText, "Compressed")
+                reading(now.swapText, "Swap")
+            }
+            HStack(spacing: 6) {
+                reading(now.fansText, "Fans")
+                if let battery = now.battery {
+                    reading(battery.charger ?? "None", "Charger")
+                    reading(battery.health.map { "\($0)%" }, "Health")
+                    reading(battery.cycles.map(String.init), "Cycles")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var awakeOptions: some View {
+        option("How long") {
+            Picker("How long", selection: Binding(get: { model.awakeTime }, set: { model.setAwakeTime($0) })) {
+                ForEach(AwakeTime.allCases) { Text($0.label).tag($0) }
+            }
+            .labelsHidden().controlSize(.small).fixedSize()
+        }
+        option("Stay active", "Moves the pointer") {
+            Picker("Stay active", selection: Binding(get: { model.stayActive }, set: { model.setStayActive($0) })) {
+                ForEach(StayActiveTime.allCases) { Text($0.label).tag($0) }
+            }
+            .labelsHidden().controlSize(.small).fixedSize()
+        }
+    }
+
+    private var tickSize: some View {
+        option("Tick size") {
+            Text(model.linesPerTick == 0 ? "Set by macOS" : model.linesPerTick == 1 ? "1 line" : "\(model.linesPerTick) lines")
+                .monospacedDigit().foregroundStyle(.secondary)
+            Stepper("Tick size", value: Binding(get: { model.linesPerTick }, set: { model.setLinesPerTick($0) }), in: 0...10)
+                .labelsHidden().controlSize(.small)
+        }
+    }
+
+    private var permission: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            warning("Needs permission. Add Toggles under System & App Protection Override.")
+            indented { Button("Open Privacy & Security") { model.openPrivacySettings() }.controlSize(.small) }
+        }
+    }
+
+    // MARK: Devices
+
+    private var devices: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if model.receiverMice.isEmpty, model.accessories.isEmpty, model.headset == nil {
+                Text("Bluetooth devices with a battery, mice on a Logitech Bolt receiver and Sony INZONE headsets appear here.").detail()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(model.receiverMice) { mouse in
+                let hasButton = mouse.connected && mouse.hasThumbButton
+                device("computermouse.fill", mouse.name ?? "Mouse", mouse.connected ? nil : "Asleep or off", mouse.percent, mouse.charging, hasThumbButton: hasButton)
+                    .opacity(mouse.connected ? 1 : 0.5)
+                if hasButton, model.open.contains(.thumb) { thumbButton }
+            }
+            ForEach(model.accessories) {
+                let hasButton = model.bluetoothMouse != .none && BluetoothMouse.hasThumbButton($0.name)
+                device($0.symbol, $0.name, $0.detail, $0.percent, $0.charging, hasThumbButton: hasButton)
+                if hasButton {
+                    if model.open.contains(.thumb) { thumbButton }
+                    if model.thumbOn { bluetoothProblem }
+                }
+            }
+            if let headset = model.headset {
+                device("headphones", "Sony INZONE", headset.detail, headset.percent, headset.charging)
+            }
+        }
+    }
+
+    private func device(_ symbol: String, _ name: String, _ detail: String?, _ percent: Int?, _ charging: Bool, hasThumbButton: Bool = false) -> some View {
+        row(symbol, name, detail, hasThumbButton ? .thumb : nil) {
+            if percent != nil || charging {  // some devices don't say how full they are while charging
+                HStack(spacing: 5) {
+                    if let percent { Text("\(percent)%").monospacedDigit() }
+                    Image(systemName: batterySymbol(percent: percent ?? 0, charging: charging)).font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle((percent ?? 0) <= 20 && !charging ? Color.red : .green)
+                }
+            }
+        }
+    }
+
+    /// Shown while Devices is closed: what needs attention, or else nothing.
+    @ViewBuilder private var lowBattery: some View {
+        let batteries = model.receiverMice.filter(\.connected).map { ($0.name ?? "Mouse", $0.percent, $0.charging) } + model.accessories.map { ($0.name, $0.percent, $0.charging) }
+        if !model.open.contains(.devices) {
+            if model.thumbOn, model.bluetoothMouse == .needsPermission {
+                Text("Needs permission").font(.system(size: 10.5)).foregroundStyle(.orange)
+            } else if let low = batteries.filter({ !$0.2 && ($0.1 ?? 100) <= 20 }).min(by: { $0.1! < $1.1! }) {
+                Text("\(low.0) \(low.1!)%").font(.system(size: 10.5)).foregroundStyle(.red).lineLimit(1)
             }
         }
     }
 
     private var thumbButton: some View {
-        indented {
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Thumb button")
-                    Text("Opens Mission Control").detail()
-                }
-                Spacer(minLength: 8)
-                toggle("Thumb button opens Mission Control", model.thumbOn) { model.setThumb(on: $0) }
-            }
+        option("Thumb button", "Opens Mission Control") {
+            toggle("Thumb button opens Mission Control", model.thumbOn) { model.setThumb(on: $0) }
         }
     }
 
@@ -155,25 +188,28 @@ struct Panel: View {
         }
     }
 
-    private var tickSize: some View {
-        indented {
-            HStack {
-                Text("Tick size")
-                Spacer(minLength: 8)
-                Text(model.linesPerTick == 0 ? "Set by macOS" : model.linesPerTick == 1 ? "1 line" : "\(model.linesPerTick) lines")
-                    .monospacedDigit().foregroundStyle(.secondary)
-                Stepper("Tick size", value: Binding(get: { model.linesPerTick }, set: { model.setLinesPerTick($0) }), in: 0...10)
-                    .labelsHidden().controlSize(.small)
+    // MARK: Settings
+
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            heading("Show in menu bar")
+            Grid(alignment: .leading, verticalSpacing: 8) {
+                GridRow { barSwitch("Battery", .battery); barSwitch("Temperature", .cpu) }
+                GridRow { barSwitch("Memory", .memory); barSwitch("Power", .power) }
+                GridRow { barSwitch("Cup", .cup) }
+            }
+            Divider()
+            row("power", "Start at login", nil) {
+                toggle("Start at login", model.startsAtLogin) { model.setStartsAtLogin($0) }
+            }
+            if let problem = model.loginProblem { warning(problem) }
+            if model.fanHelperInstalled {
+                row("fan.fill", "Fan helper", nil) { Button("Reinstall or remove…") { model.setUpFanHelper() }.controlSize(.small) }
             }
         }
     }
 
-    private var permission: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            warning("Needs permission. Add Toggles under System & App Protection Override.")
-            indented { Button("Open Privacy & Security") { model.openPrivacySettings() }.controlSize(.small) }
-        }
-    }
+    // MARK: Pieces
 
     private var fanDetail: String {
         switch model.fanState {
@@ -201,26 +237,64 @@ struct Panel: View {
     }
 
     private func reading(_ value: String?, _ title: String, symbol: String? = nil, color: Color = .green, size: CGFloat = 10.5) -> some View {
-        VStack(spacing: 1) {
-            HStack(spacing: 3) {
-                Text(value ?? "–").monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-                if let symbol { Image(systemName: symbol).font(.system(size: size, weight: .medium)).foregroundStyle(color) }
-            }
-            Text(title).detail().monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        Reading(value: value, title: title, symbol: symbol, color: color, size: size)
     }
 
-    private func row(_ icon: String, _ title: String, _ detail: String?, @ViewBuilder control: () -> some View) -> some View {
+    /// With `opens`, a click on the title shows or hides more.
+    private func row(_ icon: String, _ title: String, _ detail: String?, _ opens: PanelPart? = nil, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: Self.iconGap) {
-            RowIcon(icon)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                if let detail { Text(detail).detail() }
+            let label = HStack(spacing: Self.iconGap) {
+                RowIcon(icon)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(title).lineLimit(1)
+                        if let opens { Chevron(isOpen: model.open.contains(opens)) }
+                    }
+                    if let detail { Text(detail).detail().lineLimit(1) }
+                }
             }
+            if let opens { button(opens) { label } } else { label }
             Spacer(minLength: 8)
             control()
+        }
+    }
+
+    /// A row that opens one of the sections. The whole row can be clicked.
+    private func section(_ part: PanelPart, _ icon: String, _ title: String, @ViewBuilder summary: () -> some View = { EmptyView() }) -> some View {
+        opener(part) {
+            RowIcon(icon)
+            Text(title)
+            Spacer(minLength: 8)
+            summary()
+        }
+    }
+
+    private func opener(_ part: PanelPart, @ViewBuilder label: () -> some View) -> some View {
+        button(part) {
+            HStack(spacing: Self.iconGap) {
+                label()
+                if !part.isSection { Spacer(minLength: 8) }
+                Chevron(isOpen: model.open.contains(part))
+            }
+        }
+    }
+
+    private func button(_ part: PanelPart, @ViewBuilder label: () -> some View) -> some View {
+        Button { model.toggle(part) } label: { label().contentShape(Rectangle()) }
+            .buttonStyle(.plain).accessibilityValue(model.open.contains(part) ? "Open" : "Closed")
+    }
+
+    /// A setting that belongs to the row above it.
+    private func option(_ title: String, _ detail: String? = nil, @ViewBuilder control: () -> some View) -> some View {
+        indented {
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                    if let detail { Text(detail).detail().fixedSize() }
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 8) { control() }
+            }
         }
     }
 
@@ -264,32 +338,41 @@ struct TickStyle: ToggleStyle {
     }
 }
 
-struct DeviceRow: View {
-    let symbol: String, name: String, detail: String
-    let percent: Int?, charging: Bool
-    var connected = true
+struct Chevron: View {
+    let isOpen: Bool
 
     var body: some View {
-        HStack(spacing: Panel.iconGap) {
-            RowIcon(symbol)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(name).lineLimit(1)
-                Text(detail).detail().lineLimit(1)
+        Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(isOpen ? 90 : 0))
+    }
+}
+
+/// A number with its name below it.
+struct Reading: View {
+    let value: String?, title: String
+    var symbol: String?
+    var color = Color.green
+    var size: CGFloat = 10.5
+
+    var body: some View {
+        VStack(spacing: 1) {
+            HStack(spacing: 3) {
+                Text(value ?? "–").monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                if let symbol { Image(systemName: symbol).font(.system(size: size, weight: .medium)).foregroundStyle(color) }
             }
-            Spacer(minLength: 8)
-            if percent != nil || charging {  // some devices don't say how full they are while charging
-                HStack(spacing: 5) {
-                    if let percent { Text("\(percent)%").monospacedDigit() }
-                    Image(systemName: batterySymbol(percent: percent ?? 0, charging: charging)).font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle((percent ?? 0) <= 20 && !charging ? Color.red : .green)
-                }
-            }
+            Text(title).detail().monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
         }
-        .opacity(connected ? 1 : 0.5)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 }
 
-private extension Text {
+extension View {
+    /// What a section shows once it is open.
+    func card() -> some View {
+        padding(9).frame(maxWidth: .infinity, alignment: .leading).background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+extension Text {
     func detail() -> Text { font(.system(size: 10.5)).foregroundStyle(.secondary) }
 }

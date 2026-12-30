@@ -6,7 +6,7 @@ struct Accessory: Equatable, Identifiable {
     let name: String
     let percent: Int
     let charging: Bool
-    let detail: String
+    let detail: String?  // the parts, for earbuds
     let symbol: String
 
     /// From macOS's descriptions. A charging case is shown with its earbuds rather than by itself.
@@ -26,7 +26,7 @@ struct Accessory: Equatable, Identifiable {
             if !isCase(source), let box = family.first(where: isCase).flatMap(Self.percent) { parts.append("Case \(box)%") }
             let detail = parts.joined(separator: "  ")  // like L 32%  R 30%  Case 100%
             return Accessory(id: id, name: name, percent: percent, charging: source["Is Charging"] as? Bool == true,
-                             detail: detail.isEmpty ? "Connected" : detail,
+                             detail: detail.isEmpty ? nil : detail,
                              symbol: symbol(source["Accessory Category"] as? String ?? ""))
         }
         .sorted { ($0.name, $0.id) < ($1.name, $1.id) }

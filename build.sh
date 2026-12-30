@@ -15,6 +15,9 @@ run_tests() {  # name, then the files it tests
     pids+=($!)
 }
 for part in Flip Button Mice Awake Accessories Headset; do run_tests $part "Sources/$part.swift"; done
+run_tests Usage Sources/AppUsage.swift Activity/UsageCounter.swift
+run_tests Network Sources/NetworkReadings.swift
+run_tests StayActive Sources/StayActive.swift
 run_tests Outbox Sources/{Outbox,Button}.swift
 run_tests Readings Sources/{Readings,SensorMessage}.swift
 run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift
@@ -53,6 +56,17 @@ codesign --force --sign - --options runtime "$setup"
 codesign --verify --strict "$setup" || fail "bad setup signature"
 no_foreign_libraries "$setup/Contents/MacOS/Fan Helper Setup"
 
+# The activity helper. Only Toggles can connect to an XPC service inside it.
+service="$app/Contents/XPCServices/local.toggles.activity.xpc"
+activity="$service/Contents/MacOS/Toggles Activity"
+mkdir -p "${activity:h}"
+xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Sources/AppUsage.swift Activity/*.swift -o "$activity"
+cp Activity/Info.plist "$service/Contents/"
+codesign --force --sign - --options runtime "$service"
+codesign --verify --strict "$service" || fail "bad activity helper signature"
+no_foreign_libraries "$activity"
+nm -u "$activity" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|fork|dlopen|fopen|open|unlink|rename|chmod|chown|kill|CGEvent.*|AXUIElement.*)$|NSURLSession|NSTask|NSFileManager|NSKeyedUnarchiver|NSPasteboard|Sec(Item|Keychain)' && fail "the activity helper uses something it shouldn't"
+
 # Signed for this Mac only ("-"), with the hardened runtime (blocks code injection) and the sandbox.
 codesign --force --sign - --options runtime --entitlements Toggles.entitlements "$app"
 
@@ -62,7 +76,7 @@ codesign -dv "$app" 2>&1 | grep -q 'flags=.*runtime' || fail "hardened runtime i
 ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -convert json -o - - | tr -d '{}' | tr ',' '\n' | sort | paste -sd, -)
 [[ $ents == '"com.apple.security.app-sandbox":true,"com.apple.security.device.serial":true,"com.apple.security.device.usb":true,"com.apple.security.temporary-exception.iokit-user-client-class":["AppleSMCClient"],"com.apple.security.temporary-exception.mach-lookup.global-name":["local.toggles.fans"]' ]] || fail "unexpected entitlements: $ents"
 no_foreign_libraries "$bin"
-nm -u "$bin" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|dlopen|CGEventPost|AXUIElement|CGWindowList|CGDisplay)|NSURLSession|NSTask|NSPasteboard|Sec(Item|Keychain)' && fail "uses something it shouldn't"
+nm -u "$bin" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|dlopen|CGEventKeyboard|AXUIElement|CGWindowList|CGDisplay)|NSURLSession|NSTask|NSPasteboard|Sec(Item|Keychain)' && fail "uses something it shouldn't"
 
 print "Built $app"
 codesign -dvvv "$app" 2>&1 | grep '^CDHash='

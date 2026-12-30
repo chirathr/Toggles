@@ -65,16 +65,17 @@ final class Sensors {
     func cpu() -> Double? { Readings.hottest(SensorChip.cpuCores.compactMap(chip.value)) }
     func watts() -> Double? { chip.value("PSTR") }
 
-    /// Everything but the battery, for the open panel. Of the battery, only what the charger is giving changes all the time.
-    func readAll(battery: MacBattery?) -> Readings {
+    /// For the open panel. Of the battery, only what the charger is giving changes all the time.
+    func readAll(battery: MacBattery?, details: Bool) -> Readings {
         var now = Readings()
         readMemory(into: &now)
-        now.swapUsed = swapUsed()
         now.pressure = pressure()
         now.cpu = cpu()
         now.watts = watts()
-        now.fans = (0..<Int(min(max(chip.value("FNum") ?? 0, 0), 4))).compactMap { chip.value("F\($0)Ac") }
         now.battery = battery
+        guard details else { return now }
+        now.swapUsed = swapUsed()
+        now.fans = (0..<Int(min(max(chip.value("FNum") ?? 0, 0), 4))).compactMap { chip.value("F\($0)Ac") }
         if battery?.pluggedIn == true { now.battery?.chargerWattsNow = chargerWatts() }
         return now
     }
