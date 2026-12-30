@@ -69,18 +69,22 @@ struct Panel: View {
 
     // MARK: Parts
 
+    /// Four equal columns: the Mac in the first row and its battery in the second.
     @ViewBuilder private var readings: some View {
         let now = model.readings
-        columns { reading("thermometer.medium", now.cpuText.map { $0 + "C" }, "Hottest CPU") }
-            _: { reading("bolt.fill", now.wattsText.map { $0.replacingOccurrences(of: "W", with: " W") }, "Power use") }
-        columns { reading("fan.fill", now.fansText, "Fans") }
-            _: { reading("memorychip.fill", now.memoryText, "Memory") }
+        HStack(spacing: 6) {
+            reading(now.cpuText.map { $0 + "C" }, "CPU")
+            reading(now.wattsText.map { $0.replacingOccurrences(of: "W", with: " W") }, "Power")
+            reading(now.memoryText, "Memory")
+            reading(now.fansText, "Fans")
+        }
         if let battery = now.battery {
-            columns {
-                reading(batterySymbol(percent: battery.percent, charging: battery.charging), "\(battery.percent)%", battery.shortState,
-                        color: battery.isLow ? .red : .green)
-                    .help(battery.wear)
-            } _: { reading("powerplug.fill", battery.charger ?? "Not connected", "Charger") }
+            HStack(spacing: 6) {
+                reading("\(battery.percent)%", battery.shortState, battery: battery)
+                reading(battery.charger ?? "None", "Charger")
+                reading(battery.health.map { "\($0)%" }, "Health")
+                reading(battery.cycles.map(String.init), "Cycles")
+            }
         }
     }
 
@@ -127,14 +131,18 @@ struct Panel: View {
         }
     }
 
-    private func reading(_ icon: String, _ value: String?, _ title: String, color: Color = .secondary) -> some View {
-        HStack(spacing: Self.iconGap) {
-            RowIcon(icon, color: color)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value ?? "–").monospacedDigit().lineLimit(1)
-                Text(title).detail().monospacedDigit().lineLimit(1)
+    private func reading(_ value: String?, _ title: String, battery: MacBattery? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 3) {
+                Text(value ?? "–").monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                if let battery {
+                    Image(systemName: batterySymbol(percent: battery.percent, charging: battery.charging))
+                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(battery.isLow ? .red : .green)
+                }
             }
+            Text(title).detail().monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 

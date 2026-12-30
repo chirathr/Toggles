@@ -16,12 +16,12 @@ struct Readings: Equatable {
     var wattsText: String? {
         watts.flatMap { $0 >= 0 && $0 < 1000 ? ($0 < 99.95 ? String(format: "%.1fW", $0) : "\(Int($0.rounded()))W") : nil }
     }
+    /// The fastest one.
     var fansText: String? {
-        if fans.isEmpty { return nil }
-        if fans.allSatisfy({ $0 < 1 }) { return "Off" }
-        return fans.map { "\(Int($0.rounded()))" }.joined(separator: " · ") + " rpm"
+        guard let fastest = fans.max() else { return nil }
+        return fastest < 1 ? "Off" : "\(Int(fastest.rounded())) rpm"
     }
-    var memoryText: String? { memoryUsed.map { String(format: "%.1f of %.0f GB", $0, memoryTotal) } }
+    var memoryText: String? { memoryUsed.map { String(format: "%.0f/%.0f GB", $0, memoryTotal) } }
 }
 
 struct MacBattery: Hashable {
@@ -58,15 +58,11 @@ struct MacBattery: Hashable {
         case .battery: time.map { "\($0) left" } ?? "On battery"
         }
     }
-    /// For the tooltip, because it hardly ever changes.
-    var wear: String {
-        [health.map { "Battery health \($0)%" }, cycles.map { "\($0) charge cycles" }].compactMap { $0 }.joined(separator: "\n")
-    }
     var charger: String? {
         guard pluggedIn else { return nil }
         switch (chargerWattsNow, chargerWatts) {
-        case let (now?, most?): return String(format: "%.1f of %d W", max(now, 0), most)
-        case let (now?, nil): return String(format: "%.1f W", max(now, 0))
+        case let (now?, most?): return String(format: "%.0f/%d W", max(now, 0), most)
+        case let (now?, nil): return String(format: "%.0f W", max(now, 0))
         case let (nil, most?): return "\(most) W"
         default: return nil
         }

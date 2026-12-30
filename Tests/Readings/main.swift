@@ -24,9 +24,9 @@ check(Readings.hottest([41, 61.4, 0, -5, 200]) == 61.4 && Readings.hottest([]) =
 var r = Readings()
 check(r.cpuText == nil && r.wattsText == nil && r.fansText == nil && r.memoryText == nil, "shows nothing it doesn't know")
 r = Readings(cpu: 61.4, watts: 7.52, fans: [0, 0], memoryUsed: 24.07, memoryTotal: 36)
-check(r.cpuText == "61°" && r.wattsText == "7.5W" && r.fansText == "Off" && r.memoryText == "24.1 of 36 GB", "reads well")
+check(r.cpuText == "61°" && r.wattsText == "7.5W" && r.fansText == "Off" && r.memoryText == "24/36 GB", "reads well")
 r.fans = [2317, 2501.6]; r.watts = 102.4
-check(r.fansText == "2317 · 2502 rpm" && r.wattsText == "102W", "with fans on and under load too")
+check(r.fansText == "2502 rpm" && r.wattsText == "102W", "with fans on and under load too")
 
 var b = MacBattery(percent: 80, minutesLeft: 185)
 check(b.time == "3:05" && b.state == "3:05 left" && !b.isLow, "time left on battery")
@@ -38,13 +38,12 @@ b.charging = true; b.minutesLeft = 45
 check(b.time == "0:45" && b.state == "Charging, full in 0:45" && b.source == .charging, "charging")
 check(b.shortState == "0:45 to full" && MacBattery(percent: 80, pluggedIn: true).shortState == "Holding"
       && MacBattery(percent: 100, pluggedIn: true).shortState == "Full" && MacBattery(percent: 50, minutesLeft: 61).shortState == "1:01 left", "short states")
-check(MacBattery(percent: 80, health: 91, cycles: 203).wear == "Battery health 91%\n203 charge cycles" && b.wear.isEmpty, "wear")
 b.percent = 15
 check(!b.isLow && MacBattery(percent: 20).isLow, "low only when not charging")
 b.chargerWatts = 90
 check(b.charger == "90 W", "the charger's size")
 b.chargerWattsNow = 8.27
-check(b.charger == "8.3 of 90 W", "what the charger is giving")
+check(b.charger == "8/90 W", "what the charger is giving")
 b.pluggedIn = false
 check(b.charger == nil && MacBattery(percent: 50).source == .battery, "no charger on battery")
 check([5, 25, 50, 75, 100].map { batterySymbol(percent: $0, charging: false) } == ["0", "25", "50", "75", "100"].map { "battery.\($0)percent" }, "battery pictures")
