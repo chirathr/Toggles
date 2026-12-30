@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The real sensor chip. Only administrators can write to it.
 final class FanWriter: FanChip {
@@ -8,6 +9,9 @@ final class FanWriter: FanChip {
 
     func value(_ key: String) -> Double? { chip.value(key) }
     func manualMode(_ fan: Int) -> Double? { chip.value("F\(fan)\(manualKey)") }
+    private let log = Logger(subsystem: "local.toggles.fans", category: "fans")
+    func note(_ text: String) { log.notice("\(text, privacy: .public)") }
+    var lastAnswer: String { String(format: "macOS 0x%08x, chip 0x%02x", UInt32(bitPattern: chip.lastResult.system), chip.lastResult.chip) }
     func pause(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
     func write(_ setting: FanSetting, _ value: Double) -> Bool {

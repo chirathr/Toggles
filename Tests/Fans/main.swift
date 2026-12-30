@@ -6,18 +6,20 @@ func check(_ ok: Bool, _ what: String) { print(ok ? "ok    " : "FAIL  ", what); 
 /// Behaves like an M3 Pro: manual mode is refused until it has been unlocked for a while.
 final class FakeChip: FanChip {
     var values: [String: Double] = ["FNum": 2, "Ftst": 0, "F0Mn": 2317, "F0Mx": 6800, "F1Mn": 2317, "F1Mx": 6800]
-    var mode: [Double] = [3, 3], speed: [Double] = [0, 0], waited = 0.0, letsGoAfter = 2.0, broken = false, writes = 0
+    var mode: [Double] = [3, 3], speed: [Double] = [0, 0], waited = 0.0, letsGoAfter = 2.0, broken = false, stubborn = false, notes: [String] = [], writes = 0
     init() { heat(50) }
     func heat(_ t: Double?) { for k in SensorChip.cpuCores + SensorChip.gpuCores { values[k] = t.map { $0 - 5 } }; values["Tf14"] = t }
     func value(_ key: String) -> Double? { values[key] }
     func manualMode(_ fan: Int) -> Double? { mode[fan] }
+    func note(_ text: String) { notes.append(text) }
+    var lastAnswer: String { "fake" }
     func pause(_ s: Double) { if values["Ftst"] == 1 { waited += s } }
     func write(_ setting: FanSetting, _ value: Double) -> Bool {
         writes += 1
         if broken { return false }
         switch setting {
         case .unlock: values["Ftst"] = value; if value == 0 { mode = [3, 3]; waited = 0 }; return true
-        case .manual(let f): if value == 1 && (values["Ftst"] != 1 || waited < letsGoAfter) { return false }; mode[f] = value; return true
+        case .manual(let f): if value == 1 && (stubborn || values["Ftst"] != 1 || waited < letsGoAfter) { return false }; mode[f] = value; return true
         case .speed(let f): speed[f] = value; return true
         }
     }
@@ -46,9 +48,13 @@ check(!fans.step(), "does nothing afterwards")
 check(fans.begin(), "can start again")
 chip.heat(nil); check(fans.step() && fans.step() && !fans.step(), "gives up when the sensors stop answering")
 _ = fans.end(); check(chip.isAutomatic && !fans.begin() && chip.isAutomatic, "won't start without sensors")
-chip.heat(50); _ = fans.begin(); chip.mode = [3, 3]
-check(!fans.step(), "notices when something else takes over")
+chip.heat(50); _ = fans.begin(); chip.mode = [3, 1]
+check(fans.step() && chip.mode == [1, 1], "asks again if macOS takes a fan back")
+chip.mode = [3, 3]; chip.stubborn = true
+check(!fans.step() && chip.notes.last!.contains("lost the fans"), "lets go when something else really wants them, and says why")
+chip.stubborn = false
 _ = fans.end()
+chip.letsGoAfter = 15; check(fans.begin(), "waits up to 20 seconds for macOS to let go"); _ = fans.end()
 chip.letsGoAfter = 1000; check(!fans.begin(), "gives up if macOS won't let go"); _ = fans.end()
 check(chip.isAutomatic, "and leaves macOS in charge")
 let odd = FakeChip(); odd.values["F1Mx"] = 100; check(!FanControl(chip: odd).begin() && odd.writes == 0, "refuses odd fan limits")

@@ -9,6 +9,8 @@ final class SensorChip {
     static let gpuCores = ["Tf14", "Tf18", "Tf19", "Tf1A", "Tf24", "Tf28", "Tf29"]
 
     private(set) var connection: io_connect_t = 0
+    /// Codes from the last message: from macOS, and from the chip. 0 is success.
+    private(set) var lastResult: (system: kern_return_t, chip: UInt8) = (0, 0)
     private var known: [String: (length: UInt32, type: String)?] = [:]
 
     init() {
@@ -31,6 +33,8 @@ final class SensorChip {
     func send(_ message: [UInt8]) -> [UInt8]? {
         guard connection != 0 else { return nil }
         var reply = [UInt8](repeating: 0, count: SensorMessage.size), size = SensorMessage.size
-        return IOConnectCallStructMethod(connection, 2, message, message.count, &reply, &size) == kIOReturnSuccess ? reply : nil
+        let result = IOConnectCallStructMethod(connection, 2, message, message.count, &reply, &size)
+        lastResult = (result, reply[40])
+        return result == kIOReturnSuccess ? reply : nil
     }
 }
