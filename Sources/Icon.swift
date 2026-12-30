@@ -29,13 +29,12 @@ enum Icon {
         return image
     }
 
-    /// An espresso cup on a saucer. It is full and steaming while the Mac is being kept awake.
+    /// An espresso cup on a saucer. Only the filling changes, so it never moves: it is full while the Mac is being kept awake.
     static func cup(full: Bool) -> Piece {
-        // Without steam it is shorter, so it sits higher to stay centred.
-        Piece(width: 15) { x in moved(x, full ? 3 : 6) { drawCup(full: full) } }
+        Piece(width: 17) { x in moved(x, 5) { drawCup(full: full) } }
     }
 
-    /// 15 x 10 points, or 16 high with the steam.
+    /// 17 x 12 points.
     private nonisolated static func drawCup(full: Bool) {
         // The ink is slightly see-through, so draw it solid and fade the whole cup, or overlaps would show.
         guard let context = NSGraphicsContext.current?.cgContext else { return }
@@ -43,28 +42,19 @@ enum Icon {
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         defer { context.endTransparencyLayer() }
         ink.withAlphaComponent(1).set()
-        NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 12, height: 1.5), xRadius: 0.75, yRadius: 0.75).fill()
+        NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 14, height: 1.5), xRadius: 0.75, yRadius: 0.75).fill()
         let bowl = NSBezierPath()
-        bowl.move(to: NSPoint(x: 0.75, y: 9.25))
-        bowl.line(to: NSPoint(x: 11.25, y: 9.25))
-        bowl.curve(to: NSPoint(x: 6, y: 3.25), controlPoint1: NSPoint(x: 11.25, y: 5.5), controlPoint2: NSPoint(x: 9.25, y: 3.25))
-        bowl.curve(to: NSPoint(x: 0.75, y: 9.25), controlPoint1: NSPoint(x: 2.75, y: 3.25), controlPoint2: NSPoint(x: 0.75, y: 5.5))
+        bowl.move(to: NSPoint(x: 0.75, y: 11.25))
+        bowl.line(to: NSPoint(x: 13.25, y: 11.25))
+        bowl.curve(to: NSPoint(x: 7, y: 3.75), controlPoint1: NSPoint(x: 13.25, y: 6.5), controlPoint2: NSPoint(x: 10.9, y: 3.75))
+        bowl.curve(to: NSPoint(x: 0.75, y: 11.25), controlPoint1: NSPoint(x: 3.1, y: 3.75), controlPoint2: NSPoint(x: 0.75, y: 6.5))
         bowl.close()
         if full { bowl.fill() }
         let handle = NSBezierPath()
-        handle.move(to: NSPoint(x: 11.2, y: 8.6))
-        handle.curve(to: NSPoint(x: 9.9, y: 5), controlPoint1: NSPoint(x: 15.4, y: 9.2), controlPoint2: NSPoint(x: 14.4, y: 4.8))
-        var lines = [bowl, handle]
-        if full {
-            lines += [4, 8].map { x in
-                let steam = NSBezierPath()
-                steam.move(to: NSPoint(x: x, y: 11.75))
-                steam.curve(to: NSPoint(x: x, y: 15.4), controlPoint1: NSPoint(x: x + 1.6, y: 13), controlPoint2: NSPoint(x: x - 1.6, y: 14.2))
-                return steam
-            }
-        }
-        for line in lines {
-            line.lineWidth = line === bowl || line === handle ? 1.5 : 1.2
+        handle.move(to: NSPoint(x: 13.2, y: 10.4))
+        handle.curve(to: NSPoint(x: 11.7, y: 6), controlPoint1: NSPoint(x: 17.7, y: 11), controlPoint2: NSPoint(x: 16.7, y: 5.8))
+        for line in [bowl, handle] {
+            line.lineWidth = 1.5
             line.lineCapStyle = .round
             line.lineJoinStyle = .round
             line.stroke()
