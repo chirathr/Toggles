@@ -66,16 +66,17 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         }
     }
 
-    /// The cup is at the right end of the picture, which is centred in the button.
+    /// The cup is at the right end of the picture, which is centred in its window.
     /// Its area also takes half the gap before it and the margin after it.
-    func isCup(at x: CGFloat) -> Bool {
-        guard cupWidth > 0, let button = item.button, let image = button.image else { return false }
-        return x >= button.bounds.midX + image.size.width / 2 - cupWidth - Icon.gap / 2
+    func isCup(at x: CGFloat, windowWidth: CGFloat) -> Bool {
+        guard cupWidth > 0, let image = item.button?.image else { return false }
+        return x >= (windowWidth + image.size.width) / 2 - cupWidth - Icon.gap / 2
     }
 
     @objc private func clicked(_ button: NSStatusBarButton) {
-        if let event = NSApplication.shared.currentEvent, event.type == .leftMouseUp,
-           isCup(at: button.convert(event.locationInWindow, from: nil).x) {
+        // Uses the window that was clicked, because each screen has its own copy of the item.
+        if let event = NSApplication.shared.currentEvent, event.type == .leftMouseUp, let window = event.window,
+           isCup(at: event.locationInWindow.x, windowWidth: window.frame.width) {
             model.setAwake(on: !model.awakeOn)
         } else {
             togglePanel(from: button)
