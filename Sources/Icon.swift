@@ -31,10 +31,10 @@ enum Icon {
 
     /// Full while the Mac is being kept awake.
     static func cup(full: Bool) -> Piece {
-        let name = full ? "cup.and.saucer.fill" : "cup.and.saucer"
-        return Piece(width: 26) { x in
-            guard let picture = symbol(name, size: 17, weight: .medium) else { return }
-            let place = NSPoint(x: (x + (26 - picture.size.width) / 2).rounded(), y: (11 - picture.size.height / 2).rounded())
+        let name = full ? "mug.fill" : "mug"
+        return Piece(width: 16) { x in
+            guard let picture = symbol(name, size: 14, weight: .medium) else { return }
+            let place = NSPoint(x: (x + (16 - picture.size.width) / 2).rounded(), y: (11 - picture.size.height / 2).rounded())
             for _ in 1...2 { picture.draw(at: place, from: .zero, operation: .sourceOver, fraction: 1) }  // twice, to match the text
         }
     }

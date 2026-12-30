@@ -44,7 +44,7 @@ struct Panel: View {
             }
 
             Divider()
-            row("cup.and.saucer", "Keep Mac awake", model.awakeOn ? model.awakeDetail : "Stops the screen turning off") {
+            row("mug", "Keep Mac awake", model.awakeOn ? model.awakeDetail : "Stops the screen turning off") {
                 Toggle("Keep Mac awake", isOn: Binding(get: { model.awakeOn }, set: { model.setAwake(on: $0) }))
             }
             Picker("How long", selection: Binding(get: { model.awakeTime }, set: { model.setAwakeTime($0) })) {
