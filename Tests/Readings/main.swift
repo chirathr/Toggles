@@ -22,11 +22,11 @@ check((0..<80).allSatisfy { SensorMessage.value([UInt8](repeating: 0xFF, count: 
 
 check(Readings.hottest([41, 61.4, 0, -5, 200]) == 61.4 && Readings.hottest([]) == nil, "finds the hottest core")
 var r = Readings()
-check(r.cpuText == nil && r.wattsText == nil && r.fansText == nil && r.memoryText == nil, "shows nothing it doesn't know")
+check(r.cpuText == nil && r.wattsText == nil && r.wholeWattsText == nil && r.fansText == nil && r.memoryText == nil, "shows nothing it doesn't know")
 r = Readings(cpu: 61.4, watts: 7.52, fans: [0, 0], memoryUsed: 24.07, memoryTotal: 36)
-check(r.cpuText == "61°" && r.wattsText == "7.5W" && r.fansText == "Off" && r.memoryText == "24/36 GB", "reads well")
+check(r.cpuText == "61°" && r.wattsText == "7.5 W" && r.wholeWattsText == "8W" && r.fansText == "Off" && r.memoryText == "24/36 GB", "reads well")
 r.fans = [2317, 2501.6]; r.watts = 102.4
-check(r.fansText == "2502 rpm" && r.wattsText == "102W", "with fans on and under load too")
+check(r.fansText == "2502 rpm" && r.wattsText == "102 W" && r.wholeWattsText == "102W", "with fans on and under load too")
 
 r.fans = [1e30, 2317]
 check(r.fansText == "2317 rpm", "leaves out impossible fan speeds")

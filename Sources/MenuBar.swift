@@ -36,7 +36,7 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         guard let button = item.button else { return }
         let readings = model.readings
         let battery = model.shown.contains(.battery) ? readings.battery : nil
-        let rows = [model.shown.contains(.cpu) ? readings.cpuText ?? "–" : nil, model.shown.contains(.power) ? readings.wattsText ?? "–" : nil].compactMap { $0 }
+        let rows = [model.shown.contains(.cpu) ? readings.cpuText ?? "–" : nil, model.shown.contains(.power) ? readings.wholeWattsText ?? "–" : nil].compactMap { $0 }
 
         let hasNothing = battery == nil && rows.isEmpty  // then two switches are shown, because something must open the panel
 
@@ -44,7 +44,7 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, hasNothing && model.awakeOn]
         if content != drawn {
             drawn = content
-            var pieces = [battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows, widest: model.shown.contains(.power) ? "88.8W" : "88°")].compactMap { $0 }
+            var pieces = [battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows, widest: model.shown.contains(.power) ? "88W" : "88°")].compactMap { $0 }
             if hasNothing { pieces = [Icon.switches(awake: model.awakeOn)] }
             let oldWidth = button.image?.size.width
             button.image = Icon.joined(pieces)

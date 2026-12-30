@@ -61,6 +61,7 @@ This stops the screen turning off and the Mac sleeping when idle.
   screen off, or no numbers in the menu bar, the readings stop.
 - **The battery** in the menu bar is green, or red at 20% and below. A bolt means charging, with the time until full.
   A plug means plugged in but holding, such as at an 80% limit. On battery, it shows the time left.
+- **Power use** is in whole watts in the menu bar, so that it is drawn again less often. The panel shows a decimal.
 - **Charger** in the panel is what it is giving now, out of the most it can give.
 - **Two items.** The battery and readings share one, which opens the panel. The cup is separate, so that a click on it can
   only mean one thing. If the battery and readings are all hidden, a switches icon opens the panel instead.

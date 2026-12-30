@@ -101,7 +101,7 @@ struct Panel: View {
         let now = model.readings
         HStack(spacing: 6) {
             reading(now.cpuText.map { $0 + "C" }, "CPU")
-            reading(now.wattsText.map { $0.replacingOccurrences(of: "W", with: " W") }, "Power")
+            reading(now.wattsText, "Power")
             reading(now.memoryText, "Memory")
             reading(now.fansText, "Fans")
         }

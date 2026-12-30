@@ -13,9 +13,11 @@ struct Readings: Equatable {
     static func hottest(_ temperatures: [Double]) -> Double? { temperatures.filter { $0 > 10 && $0 < 130 }.max() }
 
     var cpuText: String? { cpu.map { "\(Int($0.rounded()))°" } }
-    var wattsText: String? {
-        watts.flatMap { $0 >= 0 && $0 < 1000 ? ($0 < 99.95 ? String(format: "%.1fW", $0) : "\(Int($0.rounded()))W") : nil }
-    }
+    /// For the panel.
+    var wattsText: String? { saneWatts.map { String(format: $0 < 99.95 ? "%.1f W" : "%.0f W", $0) } }
+    /// For the menu bar. Whole watts, because drawing it again for every 0.1 W was most of the work the app did.
+    var wholeWattsText: String? { saneWatts.map { String(format: "%.0fW", $0) } }
+    private var saneWatts: Double? { watts.flatMap { $0 >= 0 && $0 < 1000 ? $0 : nil } }
     /// The fastest one.
     var fansText: String? {
         guard let fastest = fans.filter({ (0..<20000).contains($0) }).max() else { return nil }
