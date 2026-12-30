@@ -51,9 +51,6 @@ final class BluetoothMouse {
         if on { open(device) } else { close(device); state = .off }
     }
 
-    /// Asks for the permission. macOS shows its question only once, so afterwards the answer is whether to open the settings.
-    func requestPermission() -> Bool { IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
-
     func send(_ bytes: [UInt8]) {
         if queue != nil { perform(outbox.add(bytes)) }
     }
@@ -101,7 +98,7 @@ final class BluetoothMouse {
 
     private func open(_ device: IOHIDDevice) {
         guard queue == nil else { return }
-        guard IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted else { state = .needsPermission; return }
+        guard Permission.inputMonitoring.isGiven else { state = .needsPermission; return }
         let result = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
         guard result == kIOReturnSuccess else { return failed("couldn't open: \(String(UInt32(bitPattern: result), radix: 16))") }
 

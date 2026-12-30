@@ -1,11 +1,6 @@
 import Combine
 import SwiftUI
 
-/// Things that can be shown in the menu bar. Each is also the name of its setting.
-enum BarPart: String, CaseIterable {
-    case cup = "cupShown", battery = "batteryShown", cpu = "cpuShown", power = "powerShown", memory = "memoryShown"
-}
-
 /// Two items in the menu bar: the readings, which open the panel, and the cup, where a click keeps the Mac awake.
 /// They are separate because, in the real menu bar, an item can't reliably tell which part of it was clicked.
 @MainActor

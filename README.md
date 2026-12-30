@@ -200,7 +200,10 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `AppUsage.swift`, `TopApps.swift` | The apps using the most (partly tested) |
 | `NetworkReadings.swift`, `NetworkWatch.swift` | Network speeds and address (partly tested) |
 | `StayActive.swift` | Moves the pointer when nobody is there (partly tested) |
-| `Model.swift` | Settings, and connecting the parts |
+| `Settings.swift` | Everything that is remembered (tested) |
+| `Visibility.swift` | What can be seen, so that nothing else has to work (tested) |
+| `Permission.swift` | Checks and asks for the two permissions, and says when one is given (tested) |
+| `Model.swift` | Connects the parts |
 | `MenuBar.swift`, `Icon.swift` | The menu bar items and their pictures |
 | `Panel.swift`, `PanelLists.swift`, `main.swift` | The panel, and starting up |
 

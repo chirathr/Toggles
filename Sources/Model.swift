@@ -1,13 +1,6 @@
 import AppKit
 import ServiceManagement
 
-/// Parts of the panel that can be opened. Of the sections, one at a time, so that the panel never outgrows the screen.
-enum PanelPart: String {
-    case details, awake, wheel, thumb, devices, apps, network, settings
-
-    var isSection: Bool { [.devices, .apps, .network, .settings].contains(self) }
-}
-
 /// Connects the settings in the panel to the parts that do the work.
 @MainActor
 final class Model: ObservableObject {
@@ -36,7 +29,9 @@ final class Model: ObservableObject {
 
     let topApps = TopApps()
     let network = NetworkWatch()
-    private let settings = UserDefaults.standard
+    private let settings: Settings
+    private let accessibility = Permission.accessibility
+    private let inputMonitoring = Permission.inputMonitoring
     private let wheel = Wheel()
     private let receiver = Receiver()
     private let bluetooth = BluetoothMouse()
@@ -49,18 +44,16 @@ final class Model: ObservableObject {
     private let fans = FanLink()
     private let sensors = Sensors()
     private var sensorTimer: Timer?
-    private var panelOpen = false
-    private var screenOff = false
+    private var visibility = Visibility() { didSet { if visibility != oldValue { visibilityChanged(from: oldValue) } } }
 
-    init() {
-        settings.register(defaults: ["wheelOn": true, "thumbOn": true, "linesPerTick": 3])
-        settings.register(defaults: Dictionary(uniqueKeysWithValues: BarPart.allCases.map { ($0.rawValue, true) }))
-        wheelOn = settings.bool(forKey: "wheelOn")
-        thumbOn = settings.bool(forKey: "thumbOn")
-        linesPerTick = min(max(settings.integer(forKey: "linesPerTick"), 0), 10)
-        coolFans = settings.bool(forKey: "coolFans")
-        awakeTime = AwakeTime(rawValue: settings.integer(forKey: "awakeMinutes")) ?? .forever
-        shown = Set(BarPart.allCases.filter { UserDefaults.standard.bool(forKey: $0.rawValue) })
+    init(settings: Settings = Settings()) {
+        self.settings = settings
+        wheelOn = settings.wheelOn
+        thumbOn = settings.thumbOn
+        linesPerTick = settings.linesPerTick
+        coolFans = settings.coolFans
+        awakeTime = settings.awakeTime
+        shown = settings.shown
     }
 
     /// Called once, when the app opens.
@@ -77,6 +70,7 @@ final class Model: ObservableObject {
         bluetooth.onChange = { [weak self] state in
             self?.bluetoothMouse = state
             self?.updateButton()
+            if state == .ready { self?.inputMonitoring.granted() } else if state == .needsPermission { self?.waitForBluetoothMouse() }
         }
         bluetooth.onReport = { [weak self] in self?.handleButton($0) }
         bluetooth.use(thumbOn)
@@ -93,12 +87,12 @@ final class Model: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if let self, self.thumbOn { self.perform(self.button.release()) } }
         }
-        for (name, off) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+        for (name, isOn) in [(NSWorkspace.screensDidSleepNotification, false), (NSWorkspace.screensDidWakeNotification, true)] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.screen(off: off) }
+                MainActor.assumeIsolated { self?.visibility.screenOn = isOn }
             }
         }
-        pointer.onResult = { [weak self] worked in if self?.stayActiveFailed == worked { self?.stayActiveFailed = !worked } }
+        pointer.onResult = { [weak self] in self?.pointerMoved($0) }
         fans.onChange = { [weak self] state in
             self?.fanState = state
             if state == .failed { self?.coolFans = false }  // so that Cool can be chosen again. The setting is kept
@@ -117,19 +111,23 @@ final class Model: ObservableObject {
 
     func setWheel(on: Bool) {
         wheelOn = on
-        settings.set(on, forKey: "wheelOn")
-        if on { startWheel() } else { wheel.stop(); permissionGranted() }
+        settings.wheelOn = on
+        if on { startWheel() } else { wheel.stop(); stopRetrying() }
     }
 
     func setLinesPerTick(_ lines: Int) {
-        linesPerTick = min(max(lines, 0), 10)
-        settings.set(linesPerTick, forKey: "linesPerTick")
+        settings.linesPerTick = lines
+        linesPerTick = settings.linesPerTick
         Wheel.linesPerTick.store(linesPerTick, ordering: .relaxed)
     }
 
     private func startWheel() {
-        if wheel.start() { return permissionGranted() }
+        if wheel.start() {
+            stopRetrying()
+            return accessibility.granted()  // working is the real proof
+        }
         needsPermission = true
+        accessibility.wait(wheel) { [weak self] in if self?.needsPermission == true { self?.startWheel() } }
         guard permissionTimer == nil else { return }
         // Keep trying, so that it starts by itself once the permission is given.
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
@@ -138,21 +136,19 @@ final class Model: ObservableObject {
         permissionTimer?.tolerance = 5
     }
 
-    private func permissionGranted() {
+    private func stopRetrying() {
         needsPermission = false
         permissionTimer?.invalidate()
         permissionTimer = nil
     }
 
-    func openPrivacySettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy")!)
-    }
+    func openPrivacySettings() { accessibility.request() }
 
     // MARK: Thumb button and mice
 
     func setThumb(on: Bool) {
         thumbOn = on
-        settings.set(on, forKey: "thumbOn")
+        settings.thumbOn = on
         if !on {
             perform(button.release())
             button = ThumbButton()
@@ -190,8 +186,14 @@ final class Model: ObservableObject {
     }
 
     func allowBluetoothMouse() {
-        if bluetooth.requestPermission() { return bluetooth.use(thumbOn) }
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
+        waitForBluetoothMouse()
+        inputMonitoring.request()
+    }
+
+    private func waitForBluetoothMouse() {
+        inputMonitoring.wait(bluetooth) { [weak self] in
+            if let self, self.bluetoothMouse == .needsPermission { self.bluetooth.use(self.thumbOn) }
+        }
     }
 
     /// Mice on the receiver, without those that are now connected by Bluetooth instead.
@@ -224,7 +226,7 @@ final class Model: ObservableObject {
 
     func setAwakeTime(_ time: AwakeTime) {
         awakeTime = time
-        settings.set(time.rawValue, forKey: "awakeMinutes")
+        settings.awakeTime = time
         if awakeOn { setAwake(on: true) }  // count from now
     }
 
@@ -242,8 +244,19 @@ final class Model: ObservableObject {
     }
 
     private func updatePointer() {
-        stayActiveFailed = awakeOn && stayActive != .off && !StayActive.isAllowed
-        pointer.start(awakeOn ? stayActive : .off)
+        let time = awakeOn ? stayActive : .off
+        stayActiveFailed = time != .off && !accessibility.isGiven
+        pointer.start(time)
+        if stayActiveFailed { waitToMovePointer() } else if time != .off { accessibility.granted() }
+    }
+
+    private func pointerMoved(_ worked: Bool) {
+        if stayActiveFailed == worked { stayActiveFailed = !worked }
+        if worked { accessibility.granted() } else if !accessibility.isGiven { waitToMovePointer() }
+    }
+
+    private func waitToMovePointer() {
+        accessibility.wait(pointer) { [weak self] in if self?.stayActiveFailed == true { self?.updatePointer() } }
     }
 
     private func endAwakeIfOver() {
@@ -268,7 +281,7 @@ final class Model: ObservableObject {
 
     func setFans(cool: Bool) {
         coolFans = cool
-        settings.set(cool, forKey: "coolFans")
+        settings.coolFans = cool
         fans.stop()
         if cool { fans.start() }
     }
@@ -290,32 +303,31 @@ final class Model: ObservableObject {
 
     func set(_ part: BarPart, shown isShown: Bool) {
         if isShown { shown.insert(part) } else { shown.remove(part) }
-        settings.set(isShown, forKey: part.rawValue)
+        settings.set(part, shown: isShown)
         updateSensors()
         readBattery()
     }
 
-    /// Every second while the panel is open. Otherwise every 10 seconds, and only for numbers in the menu bar.
-    /// With no such numbers, or the screen off, there is no timer at all.
+    /// Reads now, and then as often as what can be seen needs.
     private func updateSensors() {
         sensorTimer?.invalidate()
         sensorTimer = nil
-        guard !screenOff, panelOpen || !shown.isDisjoint(with: [.cpu, .power, .memory]) else { return }
+        guard let pause = visibility.readingPause(numbersInMenuBar: !shown.isDisjoint(with: [.cpu, .power, .memory])) else { return }
         readSensors()
-        let timer = Timer(timeInterval: panelOpen ? 1 : 10, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: pause, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.readSensors() }
         }
-        timer.tolerance = panelOpen ? 0.1 : 5  // lets macOS combine it with other work
+        timer.tolerance = visibility.showsPanel ? 0.1 : 5  // lets macOS combine it with other work
         RunLoop.main.add(timer, forMode: .common)
         sensorTimer = timer
     }
 
     private func readSensors() {
         var now = readings
-        if panelOpen {
-            now = sensors.readAll(battery: readings.battery, details: open.contains(.details))
+        if visibility.showsPanel {
+            now = sensors.readAll(battery: readings.battery, details: visibility.shows(.details))
             checkFanHelper()
-            if open.contains(.devices) { headsetLink.refresh() }
+            if visibility.shows(.devices) { headsetLink.refresh() }
         } else {
             if shown.contains(.cpu) { now.cpu = Readings.steady(now.cpu, sensors.cpu(), within: 2) }
             if shown.contains(.power) { now.watts = Readings.steady(now.watts, sensors.watts(), within: 1) }
@@ -324,8 +336,9 @@ final class Model: ObservableObject {
         if now != readings { readings = now }
     }
 
+    /// macOS says when this changes, also with the screen off, and it isn't read again when the screen comes on.
     private func readBattery() {
-        guard panelOpen || shown.contains(.battery) else { return }
+        guard visibility.panelOpen || shown.contains(.battery) else { return }
         let now = sensors.battery()
         if now != readings.battery { readings.battery = now }
     }
@@ -333,12 +346,6 @@ final class Model: ObservableObject {
     private func readPressure() {
         let now = sensors.pressure()
         if now != readings.pressure { readings.pressure = now }
-    }
-
-    private func screen(off: Bool) {
-        screenOff = off
-        updateSensors()
-        updateSections()
     }
 
     // MARK: Panel and login
@@ -350,39 +357,39 @@ final class Model: ObservableObject {
             now.insert(part)
         }
         open = now
-        if part == .details || part == .devices { updateSensors() }
-        updateSections()
+        visibility.open = now
     }
 
-    /// Each section works only while it can be seen.
-    private func updateSections() {
-        let visible = panelOpen && !screenOff ? open : []
-        if visible.contains(.apps) { topApps.start() } else { topApps.stop() }
-        if visible.contains(.network) { network.start() } else { network.stop() }
-        if !visible.contains(.devices) { headsetLink.close() }
+    /// The one place that starts and stops what is needed only while it can be seen.
+    private func visibilityChanged(from old: Visibility) {
+        let now = visibility
+        if now.panelOpen != old.panelOpen { panelOpenChanged() }
+        if !now.shows(.devices) { headsetLink.close() }
+        let appeared = [.details, .devices].contains { now.shows($0) && !old.shows($0) }
+        if appeared || now.showsPanel != old.showsPanel || now.showsMenuBar != old.showsMenuBar { updateSensors() }
+        if now.shows(.apps) { topApps.start() } else { topApps.stop() }
+        if now.shows(.network) { network.start() } else { network.stop() }
     }
 
-    func panelOpened() {
-        panelOpen = true
+    /// Accessories are needed even with Devices closed, because its row warns about low batteries.
+    private func panelOpenChanged() {
+        guard visibility.panelOpen else { return sensors.stopWatchingAccessories() }
         readBattery()
         readAccessories()
         sensors.watchAccessories { [weak self] in self?.readAccessories() }
-        updateSensors()
-        updateSections()
+    }
+
+    func panelOpened() {
+        visibility.panelOpen = true
         if needsPermission { startWheel() }
-        if stayActiveFailed, StayActive.isAllowed { updatePointer() }
+        if stayActiveFailed, accessibility.isGiven { updatePointer() }
         if bluetoothMouse == .needsPermission || bluetoothMouse == .failed { bluetooth.use(thumbOn) }
         refreshMice()
         updateLogin()
         endAwakeIfOver()
     }
 
-    func panelClosed() {
-        panelOpen = false
-        sensors.stopWatchingAccessories()
-        updateSections()
-        updateSensors()
-    }
+    func panelClosed() { visibility.panelOpen = false }
 
     func setStartsAtLogin(_ on: Bool) {
         loginProblem = nil

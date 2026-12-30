@@ -17,7 +17,10 @@ run_tests() {  # name, then the files it tests
 for part in Flip Button Mice Awake Accessories Headset; do run_tests $part "Sources/$part.swift"; done
 run_tests Usage Sources/AppUsage.swift Activity/UsageCounter.swift
 run_tests Network Sources/NetworkReadings.swift
-run_tests StayActive Sources/StayActive.swift
+run_tests StayActive Sources/{StayActive,Permission}.swift
+run_tests Settings Sources/{Settings,Awake}.swift
+run_tests Visibility Sources/Visibility.swift
+run_tests Permission Sources/Permission.swift
 run_tests Outbox Sources/{Outbox,Button}.swift
 run_tests Readings Sources/{Readings,SensorMessage}.swift
 run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift

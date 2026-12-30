@@ -1,4 +1,4 @@
-import ApplicationServices
+import CoreGraphics
 import Foundation
 import os
 
@@ -24,8 +24,6 @@ enum StayActiveTime: Int, CaseIterable, Identifiable {  // in minutes
 final class StayActive {
     /// Called with whether the last attempt worked.
     var onResult: (Bool) -> Void = { _ in }
-    /// Asks about the wheel's permission. The check meant for moving the pointer keeps its first answer until the app restarts.
-    static var isAllowed: Bool { AXIsProcessTrusted() }
 
     private let log = Logger(subsystem: "local.toggles", category: "stay active")
     private var time = StayActiveTime.off
@@ -54,7 +52,7 @@ final class StayActive {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if let more = Self.remaining(of: pause, idle: Self.idle) { return self.wait(more, of: pause) }
-                if Self.isAllowed { self.nudge() } else { self.onResult(false) }
+                if Permission.accessibility.isGiven { self.nudge() } else { self.onResult(false) }
                 let pause = self.time.pause()
                 self.wait(pause, of: pause)  // all of it, even if that didn't work
             }
