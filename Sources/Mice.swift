@@ -10,6 +10,8 @@ struct Mouse: Equatable, Identifiable {
     var percent: Int?
     var charging = false
     var connected = false
+    /// False from when something connects until it has said its name, since it may be a different mouse.
+    fileprivate(set) var nameIsCurrent = false
 
     // Feature numbers differ between mice, so each one is asked.
     fileprivate var nameFeature: UInt8?
@@ -18,6 +20,7 @@ struct Mouse: Equatable, Identifiable {
     fileprivate var nameParts: [Int: [UInt8]] = [:]
 
     var id: UInt8 { slot }
+    var isMXMaster: Bool { nameIsCurrent && name?.hasPrefix("MX Master") == true }
     init(slot: UInt8) { self.slot = slot }
 }
 
@@ -32,9 +35,12 @@ struct Mice: Equatable {
     /// Mice that have told us their name.
     var known: [Mouse] { bySlot.values.filter { $0.name != nil }.sorted { $0.slot < $1.slot } }
 
+    /// Slots with an MX Master, the only mouse whose thumb button is changed.
+    var mxMasterSlots: Set<UInt8> { Set(bySlot.values.filter(\.isMXMaster).map(\.slot)) }
+
     /// What to send to get up-to-date information about one slot.
     func refresh(slot: UInt8) -> [Message] {
-        if let mouse = bySlot[slot], mouse.name != nil, let battery = mouse.batteryFeature {
+        if let mouse = bySlot[slot], mouse.nameIsCurrent, let battery = mouse.batteryFeature {
             return [message(slot, battery, Self.askBattery)]
         }
         return [message(slot, 0, Self.findName, [0x00, 0x05]), message(slot, 0, Self.findBattery, [0x10, 0x04])]
@@ -51,6 +57,7 @@ struct Mice: Equatable {
 
         if report[0] == 0x10 {  // from the receiver itself
             if feature == 0x41, value & 0x40 == 0 {  // connected, perhaps a different mouse: ask everything again
+                bySlot[slot]?.nameIsCurrent = false
                 bySlot[slot]?.nameFeature = nil
                 bySlot[slot]?.batteryFeature = nil
                 return refresh(slot: slot)
@@ -84,7 +91,10 @@ struct Mice: Equatable {
         case (mouse.nameFeature, Self.askNamePart...(Self.askNamePart + 2)):
             mouse.nameParts[Int(call - Self.askNamePart)] = Array(report[4...])
             let letters = mouse.nameParts.sorted { $0.key < $1.key }.flatMap(\.value)
-            if letters.count >= mouse.nameLength { mouse.name = Self.tidy(letters.prefix(mouse.nameLength)) }
+            if letters.count >= mouse.nameLength {
+                mouse.name = Self.tidy(letters.prefix(mouse.nameLength))
+                mouse.nameIsCurrent = mouse.name != nil
+            }
             return []
         case (mouse.batteryFeature, Self.askBattery), (mouse.batteryFeature, 0x00):
             mouse.percent = (1...100).contains(value) ? Int(value) : nil

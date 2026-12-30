@@ -9,7 +9,9 @@ enum Action: Equatable {
 }
 
 struct ThumbButton {
-    static let slots: ClosedRange<UInt8> = 1...6
+    /// Slots with an MX Master. Mice in any other slot are never sent anything.
+    private(set) var slots: Set<UInt8> = []
+
     private static let control: UInt16 = 0x00C3  // the button under the thumb rest
     private static let findButtons: UInt8 = 0x0B, findStatus: UInt8 = 0x0C  // tags, to tell the two replies apart
 
@@ -18,13 +20,26 @@ struct ThumbButton {
     private var status: [UInt8: UInt8] = [:]
     private var held: Set<UInt8> = []
 
+    /// Says which slots have an MX Master, and sets up the new ones.
+    mutating func use(slots new: Set<UInt8>) -> [Action] {
+        let added = new.subtracting(slots)
+        slots = new
+        buttons = buttons.filter { new.contains($0.key) }
+        status = status.filter { new.contains($0.key) }
+        held.formIntersection(new)
+        return added.sorted().flatMap(setUp)
+    }
+
+    /// Sets every MX Master up again, such as after the Mac has slept.
+    func setUpAgain() -> [Action] { slots.sorted().flatMap(setUp) }
+
     /// Asks a mouse where its button and connection features are. Its replies carry on from there.
-    func setUp(slot: UInt8) -> [Action] {
+    private func setUp(slot: UInt8) -> [Action] {
         [message(slot, 0, Self.findButtons, [0x1B, 0x04]), message(slot, 0, Self.findStatus, [0x1D, 0x4B])]
     }
 
     mutating func handle(_ report: [UInt8]) -> [Action] {
-        guard report.count >= 7, Self.slots.contains(report[1]) else { return [] }
+        guard report.count >= 7, slots.contains(report[1]) else { return [] }
         let slot = report[1], feature = report[2], call = report[3]
 
         if report[0] == 0x10, feature == 0x41 {  // receiver: a mouse connected (or, with bit 0x40, disconnected)

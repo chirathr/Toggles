@@ -31,8 +31,8 @@ struct Panel: View {
                     .padding(.leading, 30)
                 }
             }
-            row("hand.point.up.left", "Thumb button", "Opens Mission Control") {
-                Toggle("Thumb button", isOn: Binding(get: { model.thumbOn }, set: { model.setThumb(on: $0) }))
+            row("hand.point.up.left", "MX Master thumb button", "Opens Mission Control") {
+                Toggle("MX Master thumb button", isOn: Binding(get: { model.thumbOn }, set: { model.setThumb(on: $0) }))
             }
 
             Divider()

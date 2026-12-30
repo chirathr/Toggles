@@ -7,7 +7,11 @@ let press = msg([0x11, 1, 9, 0x00, 0x00, 0xC3]), release = msg([0x11, 1, 9, 0x00
 let lookUps: [Action] = [.send(msg([0x11, 1, 0, 0x0B, 0x1B, 0x04])), .send(msg([0x11, 1, 0, 0x0C, 0x1D, 0x4B]))]
 
 var b = ThumbButton()
-check(b.setUp(slot: 1) == lookUps, "asks the mouse for its features")
+check(b.handle(msg([0x11, 1, 4, 0x00, 1])) == [] && b.setUpAgain() == [], "says nothing until there is an MX Master")
+check(b.use(slots: [1]) == lookUps, "asks the MX Master for its features")
+check(b.use(slots: [1]) == [] && b.setUpAgain() == lookUps, "asks again only when told to")
+check(b.handle(msg([0x11, 2, 4, 0x00, 1])) == [] && b.handle([0x10, 2, 0x41, 0x10, 0x02, 0, 0]) == [] && b.handle(msg([0x11, 2, 0, 0x0B, 9])) == [],
+      "never sends anything to another mouse")
 check(b.handle(msg([0x11, 1, 0, 0x0B, 9])) == [.send(msg([0x11, 1, 9, 0x3B, 0x00, 0xC3, 0x03]))], "then redirects only the thumb button")
 check(b.handle(msg([0x11, 1, 0, 0x0C, 4])) == [], "notes the connection feature")
 check(b.release() == [.send(msg([0x11, 1, 9, 0x3B, 0x00, 0xC3, 0x02]))], "can give the button back")
@@ -26,7 +30,10 @@ check(b.handle([0x10, 1, 0x41, 0x10, 0x02, 0x34, 0xB0]) == lookUps, "sets up aga
 check(b.handle([0x10, 1, 0x41, 0x10, 0x42, 0x34, 0xB0]) == [], "ignores a disconnect")
 check(b.handle(msg([0x11, 1, 0xFF, 9, 0x3B, 2])) == [] && b.handle([0x10, 3, 0x8F, 0, 0x0B, 9, 0]) == [], "ignores errors")
 check(b.handle([]) == [] && b.handle([0x11, 1]) == [] && b.handle(msg([0x11, 200, 9, 0])) == [], "ignores broken messages")
+var gone = b
+check(gone.use(slots: []) == [] && gone.handle(press) == [] && gone.release() == [], "forgets an MX Master that has been replaced")
 var asleep = ThumbButton()
+_ = asleep.use(slots: [1])
 check(asleep.handle(msg([0x11, 1, 4, 0x00, 1])) == lookUps, "sets up a mouse that was asleep at launch")
 check(asleep.handle(msg([0x11, 1, 0, 0x0B, 0])) == [], "leaves a mouse without the feature alone")
 for n in 0...20 { for v in [UInt8(0), 0xFF, 0x11] { _ = b.handle([UInt8](repeating: v, count: n)) } }

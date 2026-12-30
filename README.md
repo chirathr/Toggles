@@ -4,7 +4,8 @@ A small menu bar app for Logitech mice on macOS. No updater, no network, no thir
 
 - **Reverses the mouse wheel** and leaves the trackpad alone
 - **Makes every tick scroll the same distance**, so different mice feel alike
-- **Opens Mission Control from the thumb button** of an MX Master, like swiping up with three fingers
+- **Opens Mission Control from the thumb button** of an MX Master, like swiping up with three fingers. Other mice are never
+  sent anything about their buttons
 - **Shows which mice are connected** and their battery levels
 
 ## Install

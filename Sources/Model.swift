@@ -84,16 +84,12 @@ final class Model: ObservableObject {
     func setThumb(on: Bool) {
         thumbOn = on
         settings.set(on, forKey: "thumbOn")
-        if on { setUpButton() } else { perform(button.release()); button = ThumbButton() }
+        if on { perform(button.use(slots: mice.mxMasterSlots)) } else { perform(button.release()); button = ThumbButton() }
     }
 
     private func setUpMice() {
         refreshMice()
-        if thumbOn { setUpButton() }
-    }
-
-    private func setUpButton() {
-        for slot in ThumbButton.slots { perform(button.setUp(slot: slot)) }
+        if thumbOn { perform(button.setUpAgain()) }
     }
 
     private func refreshMice() {
@@ -104,7 +100,10 @@ final class Model: ObservableObject {
         var updated = mice
         updated.handle(report).forEach(receiver.send)
         if updated != mice { mice = updated }  // redraw only when something changed
-        if thumbOn { perform(button.handle(report)) }
+        guard thumbOn else { return }
+        let masters = mice.mxMasterSlots
+        if masters != button.slots { perform(button.use(slots: masters)) }
+        perform(button.handle(report))
     }
 
     private func perform(_ actions: [Action]) {
