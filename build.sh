@@ -1,7 +1,9 @@
 #!/bin/zsh
 # Tests, builds and locks down build/Toggles.app. Installs nothing. To install as well, run ./install.sh.
+# With --test, it only runs the tests.
 set -eu
 cd "${0:a:h}"
+[[ $# == 0 || $* == --test ]] || { print -u2 "Usage: ./build.sh [--test]"; exit 2 }
 rm -rf build
 app=build/Toggles.app
 bin=$app/Contents/MacOS/Toggles
@@ -45,6 +47,8 @@ cat build/*.log
 left=(Tests/*/main.swift(:h:t))
 left=(${${left:|ran}:#Panel})  # Tests/pictures.sh runs that one
 (( ! $#left )) || fail "build.sh doesn't run Tests/${(j:, Tests/:)left}"
+
+[[ ${1-} != --test ]] || { print "\nAll suites passed."; exit 0 }
 
 print "Building..."
 $swift -target "$(uname -m)-apple-macos15.0" Sources/**/*.swift -o "$bin"

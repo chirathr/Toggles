@@ -1,315 +1,62 @@
 # Toggles
 
-A small menu bar app with a few switches for macOS, mostly for Logitech mice. No updater, no network, no third-party code.
+One small menu bar app for macOS, instead of several. It looks after your mouse, headphones, battery and fans, and uses
+almost nothing while its panel is closed. No network access, no updater, no third-party code.
 
-- **Reverses the mouse wheel** and leaves the trackpad alone
-- **Makes every tick scroll the same distance**, so different mice feel alike
-- **Opens Mission Control from the thumb button** of an MX Master, like swiping up with three fingers. Other mice are never
-  sent anything about their buttons
-- **Shows the batteries of connected devices**: Bluetooth headphones, keyboards and mice from any maker, and mice on a
-  Logitech Bolt receiver
-- **Shows the battery and volume of a Sony INZONE H7 or H9** (first generation) on its USB dongle
-- **Keeps the Mac awake** when you ask it to, for a set time or until you turn it off, and can keep you shown as active
-- **Shows the Mac's battery, hottest CPU core, power use and memory** in the menu bar, each of which can be hidden
-- **Shows fans, swap, battery health and more** in the panel
-- **Shows the apps using the most** CPU and memory, and can quit them
-- **Shows network speed**, link speed and the local IP address
-- **Keeps the Mac cooler** under heavy work by running the fans earlier, with an optional helper
+<img src="docs/panel.png" width="800" alt="The panel closed, with Devices open, and with the details of the Mac in dark mode">
+
+## What it does
+
+- **Mouse wheel:** reverses it but not the trackpad, and makes every tick scroll the same distance
+- **MX Master:** the thumb button opens Mission Control
+- **Batteries:** Bluetooth devices from any maker, mice on a Logitech Bolt receiver, and Sony INZONE H7 and H9 headsets
+- **Keep awake:** for a set time or until you turn it off, and can keep you shown as active
+- **This Mac:** battery, temperature, power and memory in the menu bar, and more in the panel
+- **Top apps and network:** what uses the most CPU and memory, the network speed and the local IP address
+- **Fans:** runs them earlier under heavy work, with an optional helper
+
+[The guide](docs/guide.md) explains each part.
+
+## What you need
+
+- A Mac with Apple silicon and macOS 15 or later. It is only tried on an M3 Pro with macOS 27. On other chips the temperature may show "–".
+- Xcode, or only its Command Line Tools: `xcode-select --install`. It is only tried with Swift 6.4.
 
 ## Install
 
+In the folder with the code:
+
     ./install.sh
 
-This tests, builds, installs and opens the app. Then, for the wheel only:
+This tests, builds, installs and opens the app. It takes a minute or two and needs no password. Most of Toggles works right away. Two things
+need your permission:
 
-1. System Settings → Privacy & Security → **System & App Protection Override** (called Accessibility before
-   macOS 27) → **+** → Toggles. Choose **Override System Protections**, not individual apps.
-2. It starts within about 15 seconds, or as soon as you open the panel. If the panel still says it needs permission, quit and reopen the app.
+**The mouse wheel and Stay active**
 
-Quit anything else that reverses scrolling, because two of them cancel each other out.
+1. Open System Settings → Privacy & Security → **System & App Protection Override** (called Accessibility before macOS 27).
+2. Click **+** and add Toggles. If macOS asks, choose **Override System Protections**, not individual apps.
+3. Wait about 15 seconds, or open the panel. If it still asks for permission, quit Toggles and open it again.
 
-Stay active uses the same permission. Nothing else needs one, except the thumb button over Bluetooth: open **Devices** in the
-panel, click **Allow…** under the mouse, and turn on Toggles under Input Monitoring.
+**The thumb button over Bluetooth** (not needed with a USB receiver)
 
-**After changing the code**, run `./install.sh` and give the permission again. It covers one exact build. Installing
-unchanged code again keeps it.
+1. In the panel, open **Devices** and click **Allow…** under the mouse.
+2. Turn on Toggles under Input Monitoring.
 
-**To remove it:** turn off Start at login, quit, run `tccutil reset All local.toggles`, and delete the app.
+Quit other apps that reverse scrolling or control the same mouse, such as Logitech Options+.
 
-## Good to know
+**To update,** run `./install.sh` again. If the code has changed, remove the old Toggles entry from the first list and add it again, and turn Input Monitoring
+off and on.
 
-- The thumb button works through a Logitech **Bolt** USB receiver, or by Bluetooth with one more permission (see below).
-  The wheel works with any mouse.
-- Bluetooth batteries come from macOS, which knows them for most makers but mostly shows Apple's. A device that doesn't
-  report its battery isn't listed. This uses a part of macOS that Apple hasn't documented, so an update could break it.
-- The INZONE dongle's switch must be on **PC**. The headset gives its battery in steps (100, 70, 50 and 20%), and sometimes
-  not at all while charging, so then only the bolt is shown. The volume is the headset's own, not the Mac's.
-  It is listed only while it is on.
-- Mice sharing a receiver look like one device to macOS, so the tick size is the same for all of them.
-- A tick size of 0 uses macOS's own speed, where faster ticks move further.
-- Anything that scrolls in steps is reversed, including steps generated by software such as some remote control tools.
-  Trackpads and the Magic Mouse scroll continuously and are left alone.
-- A sleeping mouse shows "Asleep or off" with its last battery level.
-- The thumb button's switch is in Devices. Click the MX Master to see it. It shows only while the mouse is connected.
-- Don't run it alongside Logitech's Options+, which controls the same button. If the app is force-quit, switch the
-  mouse off and on to get the button's usual action back.
-- Open the app itself, not the binary inside it from a terminal. macOS would then check the terminal's permission.
+**To remove it,** first remove the fan helper in Settings, if you installed it, and turn off Start at login. Then quit, run
+`tccutil reset All local.toggles`, and delete the app.
 
-## The panel
+## Is it safe?
 
-Click a title with an arrow to open it. **Devices**, **Top apps**, **Network** and **Settings** open one at a time, so that the
-panel always fits the screen. What you open stays open until Toggles quits, but does nothing while the panel is closed.
+The wheel needs a broad permission, because macOS has no narrower one. So Toggles is sandboxed, has no network access, never asks for keys or clicks,
+and is built on your own Mac from code you can read. [Security](docs/security.md) explains what it can and can't do.
 
-## Keep Mac awake
+## Contributing
 
-Click the **cup** in the menu bar to turn this on or off. While it is on, the cup is full and its steam is solid. The panel
-has the same switch, and sets how long it lasts. Settings can hide the cup.
+    ./build.sh --test
 
-This stops the screen turning off and the Mac sleeping when idle.
-
-- The screen won't lock by itself, so lock it with Ctrl+Cmd+Q when you step away.
-- Closing a MacBook's lid still puts it to sleep.
-- It is always off when the app opens, and macOS cancels it if the app quits. It needs no permission.
-
-**Stay active** also moves the pointer one step and back, so that chat apps don't show you as away. It does this only when
-nobody has touched the Mac for the time you choose, and only while the Mac is kept awake. It is off when the app opens. It
-can't help while the Mac is locked. Your workplace may have rules about this.
-
-## Top apps
-
-- Each app's helper processes are added together. CPU is in percent of one core, as in Activity Monitor, so it can pass 100%.
-- The **x** asks an app to quit, so it can still offer to save. If it hasn't gone after a few seconds, **Force quit** appears.
-- Command line tools are listed but can't be quit here, and neither can Finder, the Dock and other parts of macOS.
-- Processes that belong to macOS itself aren't listed, because reading them needs an administrator.
-- Rows stay in place while the pointer is over the list, so that a click can't land on the wrong app.
-
-There is no button to flush memory. It would only empty macOS's file cache, which makes the Mac slower for a while, and macOS
-frees that memory by itself. When memory is short, quit an app instead.
-
-## Network
-
-The speeds and address are of the connection that internet traffic uses, from macOS's own counters. The link speed is
-between this Mac and the router, not the speed of the internet. Toggles has no network access, so **Show in browser** opens
-icanhazip.com for the public address.
-
-## Readings
-
-- **It idles when it can.** With the panel open, readings update every second. With it closed, only the numbers in the
-  menu bar are read, about every 10 seconds, and changes under 2° or 1 W are ignored so that it is drawn less often. macOS
-  announces battery and memory pressure changes, so those don't need a timer. With the screen off, or nothing in the menu
-  bar that needs reading, the readings stop.
-- **The battery** in the menu bar is green, or red at 20% and below. A bolt means charging, with the time until full.
-  A plug means plugged in but holding, such as at an 80% limit. On battery, it shows the time left.
-- **Power use** is in whole watts in the menu bar, so that it is drawn again less often. The panel shows a decimal.
-- **Charger** in the panel is what it is giving now, out of the most it can give.
-- **Two items.** The battery and readings share one, which opens the panel. The cup is separate, so that a click on it can
-  only mean one thing. If the battery and readings are all hidden, a switches icon opens the panel instead.
-- **CPU temperature** is the hottest of the efficiency and performance cores. The sensor names in `SensorChip.swift` are for
-  an M3 Pro and aren't documented by Apple. Other chips may show "–" until theirs are added.
-- **The memory bar** in the menu bar fills up with the memory in use. Its colour is macOS's own verdict, the same as in
-  Activity Monitor: green is fine, yellow is getting tight, and red is struggling. A tall green bar is nothing to worry
-  about, because macOS likes to use the memory it has.
-- **Memory** is the same sum as Memory Used in Activity Monitor, and **Available** is the rest. **Compressed** is memory macOS
-  has squeezed to make room, and **Swap** is what it has moved to the much slower disk.
-- **Battery health** can differ by a percent or two from System Settings, which uses its own calculation.
-- **Fans** shows the fastest one.
-
-## Fans
-
-**Auto** leaves the fans to macOS. **Cool** runs them earlier and faster, for long, heavy work such as local LLMs. It
-follows the hottest CPU or GPU core:
-
-| Hottest core | Fan speed |
-|---|---|
-| Up to 55° | The lowest |
-| 65° | 35% of the way up |
-| 75° | 70% of the way up |
-| 85° and over | The highest |
-
-The fans speed up within seconds and slow down over a few minutes. At 90° they go straight to full.
-
-macOS lets only administrators set the fans, so Cool needs a small helper. Click **Install…** next to Fans, and macOS asks
-for your password. Afterwards, Settings offers to reinstall or remove it. Reinstall it when the code
-in `Fans/Helper`, `SensorChip.swift` or `SensorMessage.swift` changes.
-
-Toggles is sandboxed, so it can't install anything itself. The button opens **Fan Helper Setup**, a separate small app
-inside Toggles that isn't sandboxed. It runs only when opened, and never sees the password. Opening it switches the fans to
-Auto, so choose Cool again afterwards. Before the helper is first run, the installed copies are checked against the hashes
-from the build. That catches damaged or mixed-up files, but not malware already running as you, which could change the
-hashes too.
-
-**Before deleting Toggles**, remove the helper in Settings.
-
-How it is kept safe:
-
-- **It takes no instructions.** While Toggles holds a connection open, the fans are on Cool. Otherwise macOS has them.
-  Any program on this Mac could open one, but Cool or Auto is all it could choose.
-- **It can write only three settings**: the fan lock, manual or automatic, and a speed between the fan's own limits.
-- **It gives the fans back** when Toggles quits or crashes, the Mac sleeps, the sensors stop answering or something else
-  insists on controlling the fans. This happens at once, even while it is still taking over. If it fails, or the helper is
-  cut short, macOS restarts it, and giving the fans back is the first thing it does.
-- **It is boxed in**: no network, no writing files, no starting programs, and no reading home folders.
-- **It runs only while it is needed**, and its files belong to the administrator.
-
-Don't use another fan control app at the same time.
-
-## Security
-
-The permission is broad, and macOS has no narrower one for changing scroll events. So the app is limited in other ways:
-
-- **Scroll events only.** That is all it asks macOS for, so keys and clicks are never delivered to it. All it ever does
-  itself is move the pointer, if Stay active is on. It has no code for typing.
-- **Sandboxed.** macOS blocks network access and your files. The only exceptions are USB and serial devices, the Mac's
-  sensor chip, and talking to the fan helper.
-- **The headset is only asked questions**, about its battery and volume, and only while the panel is open. No other serial
-  port is opened.
-- **Only the mouse's control channel is listened to.** On the receiver it is separate, and carries no typing, movement or
-  normal clicks. Over Bluetooth it isn't separate, so macOS wants Input Monitoring, which would allow an app to see typing
-  too. Toggles asks for the control messages alone. With the receiver, this permission isn't needed, so leave it off.
-- **Seeing and quitting other apps is left to a separate helper**, because the sandbox blocks both. It is an XPC service inside
-  Toggles, so no other program can connect to it. It isn't sandboxed, but runs as you, not as an administrator, and only
-  while Top apps is open. It lists what is running, and quits an app when you click. It is not part of the fan helper, which
-  runs as an administrator and which any program can reach.
-- **The app only reads the sensor chip.** Just the separate fan helper has code to write to it.
-- **Hardened runtime.** Other programs can't inject code into it.
-- **Signed ad hoc.** macOS recognises the app by its code hash, so a changed copy doesn't inherit the permission, and
-  there is no signing key to steal.
-- **It stores only its own settings**: what is on, the tick size, how long to stay awake, and what is in the menu bar.
-- `build.sh` refuses to produce an app that has unexpected entitlements, non-Apple libraries, or calls to a list of
-  sensitive functions. That list is a safety net against mistakes, not a proof.
-
-## How it fits together
-
-- **`Model`** creates everything and passes on events: the app starts, something else can be seen, a second has passed, the Mac woke,
-  the app quits. It also keeps which parts of the panel are open.
-- **A `Feature`** is one part of Toggles, such as the wheel or Top apps. It keeps its own state and settings, and doesn't know the others.
-- **`Visibility`** says what can be seen: the menu bar, the panel, and which parts of it are open. Every feature is told when that
-  changes, and has to say what it does while hidden.
-- **`DeviceCenter`** is the feature for devices. It joins what its drivers know into one list, without knowing any device itself.
-- **A driver** knows one family of devices. It describes each device as data (name, battery, switches, problem), and changes what the
-  user changes. The part that really talks to the hardware is separate, so that tests can use a pretend one.
-- **The panel and the menu bar** draw what the features say, and call them when something is clicked.
-
-## Layout
-
-`Sources/App`: starting up, and what everything else uses.
-
-| File | What it does |
-|---|---|
-| `main.swift` | Starting up |
-| `Model.swift` | Creates the features, and tells all of them what happens (tested) |
-| `Feature.swift` | What every feature is told |
-| `Visibility.swift` | What can be seen, so that nothing else has to work (tested) |
-| `Settings.swift` | Everything that is remembered (tested) |
-| `Permission.swift` | Checks and asks for the two permissions, and says when one is given (tested) |
-| `Timers.swift` | Starts timers, or lets tests do without waiting |
-
-`Sources/Features`: everything except devices. The state of a feature, and when it works, are in `<Name>Feature.swift`, or else in
-`TopApps.swift` and `NetworkWatch.swift`.
-
-| File | What it does |
-|---|---|
-| `WheelFeature.swift` | The mouse wheel (tested) |
-| `Wheel.swift` | Gets scroll events from macOS, which needs the permission |
-| `Flip.swift` | Reverses one scroll event (tested) |
-| `AwakeFeature.swift` | Keep Mac awake and Stay active (tested) |
-| `Awake.swift` | Keeps the Mac awake (tested) |
-| `StayActive.swift` | Moves the pointer when nobody is there (partly tested) |
-| `ReadingsFeature.swift` | The readings, and which are in the menu bar (tested) |
-| `Readings.swift` | What the sensors said, and how to show it (tested) |
-| `Sensors.swift` | Reads temperature, power, fans, memory and the Mac's battery |
-| `SensorMessage.swift`, `SensorChip.swift` | Talk to the sensor chip. Also part of the fan helper (tested) |
-| `FanFeature.swift` | Auto or Cool (tested) |
-| `FanLink.swift` | Holds the connection to the fan helper |
-| `TopApps.swift`, `AppUsage.swift` | The apps using the most. `AppUsage.swift` is also part of the helper for it (partly tested) |
-| `NetworkWatch.swift`, `NetworkReadings.swift` | Network speeds and address (partly tested) |
-| `LoginFeature.swift` | Start at login (tested) |
-
-`Sources/Devices`: the list of devices, and a folder for each family.
-
-| File | What it does |
-|---|---|
-| `Device.swift` | What the panel shows about any device: its battery, controls and problem (tested) |
-| `DeviceCenter.swift` | Joins the devices of all drivers into one list, and says what a driver has to do (tested) |
-| `Logitech/LogitechDriver.swift` | Mice on a Logitech receiver, and what can be changed on some of them (tested) |
-| `Logitech/HIDPP.swift` | Builds and reads all messages to and from Logitech mice (tested) |
-| `Logitech/Mice.swift` | Names, batteries and connections of mice on the receiver. Only asks (tested) |
-| `Logitech/MouseModel.swift` | The table of Logitech mice that can be changed, and their features (tested) |
-| `Logitech/MouseFeature.swift` | What such a feature has to do, and how it finds its place on a mouse (tested) |
-| `Logitech/ThumbButton.swift` | The first feature: the thumb button (tested) |
-| `Logitech/Receiver.swift` | Talks to the USB receiver |
-| `Logitech/BluetoothMouse.swift` | Talks to a mouse from that table over Bluetooth |
-| `Logitech/Outbox.swift` | Sends messages over Bluetooth one at a time, and again if needed (tested) |
-| `Inzone/InzoneDriver.swift` | The Sony INZONE headset (tested) |
-| `Inzone/Headset.swift` | What the headset says about its battery and volume (tested) |
-| `Inzone/HeadsetLink.swift` | Talks to the headset's USB dongle |
-| `Bluetooth/BluetoothBatteryDriver.swift` | Bluetooth devices from any maker (tested) |
-| `Bluetooth/Accessories.swift`, `Bluetooth/AccessoryWatch.swift` | What macOS says about them and their batteries (partly tested) |
-
-`Sources/Panel`: everything that is drawn.
-
-| File | What it does |
-|---|---|
-| `Panel.swift` | The panel, and the order of its parts |
-| `PanelRows.swift`, `PanelLists.swift` | The rows at the top, and what the sections show |
-| `PanelPieces.swift` | The pieces that they are built from, such as a row, a switch and a warning |
-| `BarContent.swift`, `Watcher.swift` | What the menu bar shows, and updating it only when that changes (tested) |
-| `MenuBar.swift`, `Icon.swift` | The menu bar items and their pictures |
-
-`Activity` holds the helper for Top apps: `UsageCounter.swift` adds up what each app uses (tested), and `main.swift` runs it.
-`Fans/Helper` holds the fan helper: `FanControl.swift` decides (tested), `FanWriter.swift` writes (tested), and `main.swift` runs
-it. `Fans/Setup` installs and removes it (tested, except as an administrator).
-`Icon/make.swift` draws the app icon, `Icon/Toggles.icns`.
-
-`build.sh` runs the tests in `Tests`. Four of them, `Hidden`, `Features`, `Devices` and `MenuBar`, run the real features with the pretend hardware in
-`Fakes.swift`. `Tests/pictures.sh <folder>` is separate, because it needs a screen: it draws the panel with made-up data until each
-picture is the same twice in a row, and with `--compare <reference folder> <folder>` it names each picture that differs from an earlier run.
-
-## Adding a device
-
-A family of devices is one new driver, and one line for it. The panel shows whatever the driver says, so it needs no change.
-
-1. **Find out how the device talks**, and whether the sandbox allows that. USB and serial devices are allowed. Don't add
-   entitlements: `build.sh` refuses them.
-2. **Write `Sources/Devices/<Family>/<Family>Driver.swift`**, with an `@Observable` class that is a `DeviceDriver`. `InzoneDriver.swift` is the
-   shortest example.
-   - Do nothing while hidden: open, watch or ask only when `visibilityChanged` says that Devices can be seen, and stop when it can't.
-   - Fill `devices` with what it knows. Leave `product` nil if you don't know the numbers.
-   - If macOS already lists the device, set `isAddition`. Then your controls and problem are added to its row.
-   - If its battery is read only while Devices is open, set `isAlwaysCurrent` to false.
-3. **For something that can be changed**, add a `DeviceControl` (a switch, choice or slider) and do it in `set(_:of:)`. Keep messages
-   that change the device apart from those that only ask, and send them only from there.
-4. **Add the driver** to the list in `DeviceCenter.swift`.
-5. **Test it** in `Tests/Devices`, with a pretend connection that is passed to the driver's `init`. Give what the device says a file
-   and tests of its own if there is much of it, as in `Headset.swift`, and add those tests to `build.sh`.
-6. Run `./build.sh`, and then `./install.sh`.
-
-A new control on a device that is already known needs only steps 3, 5 and 6, in its own driver. If it has to be remembered, add it
-to `Settings.swift` as well.
-
-### Adding a feature to a Logitech mouse
-
-1. **Find it** in Logitech's HID++ documentation: the number of the feature, and its functions.
-2. **Take two tags** in `HIDPP.swift`, by renaming free ones. They tell the replies apart.
-3. **Write `Sources/Devices/Logitech/<Name>.swift`**, with a struct that is a `MouseFeature`. `ThumbButton.swift` is an example. `MouseLookup` finds the feature
-   on each mouse, and says when a mouse has to be set up again.
-   - Use `HIDPP.ask` for what only reads, and `HIDPP.change` for the rest.
-   - `release` has to put back everything that it has changed.
-4. **Add it to the table** in `MouseModel.swift`, for each model that has it. No other mouse is ever sent its messages.
-5. **If it has to be remembered**, add it to `Settings.swift`.
-6. **Test it** as in `Tests/ThumbButton`, and add the test to `build.sh`. `Tests/Devices` already checks that no two features share a tag.
-
-The driver and the panel need no change, on the receiver or over Bluetooth.
-
-## Adding a feature
-
-For anything that isn't a device:
-
-1. **Write `Sources/Features/<Name>Feature.swift`**, with an `@Observable` class that is a `Feature`. In `visibilityChanged`, say what it does
-   while it can't be seen, which should be nothing. Use `secondPassed` rather than a timer of its own.
-2. **Create it in `Model.swift`**, and add it to `features` there, or it is never told anything.
-3. **Show it**: a row in `PanelRows.swift` or a section in `PanelLists.swift`, and its place in `Panel.swift`. Something that opens
-   also needs a `PanelPart` in `Visibility.swift`.
-4. **If it remembers something**, add that to `Settings.swift`. If it needs a permission, use one from `Permission.swift`.
-5. **Test it** in `Tests/Features`, and in `Tests/Hidden` that it rests. Add it to `FakeMac` in `Tests/Fakes.swift`, with pretend hardware.
-6. Add a picture of it to `Tests/Panel`, and compare the others with `Tests/pictures.sh`.
+runs all tests, and changes nothing on your Mac. [CONTRIBUTING.md](CONTRIBUTING.md) explains the code, and how to add a device or a feature.
