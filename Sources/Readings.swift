@@ -50,18 +50,22 @@ struct MacBattery: Hashable {
         if pluggedIn { return percent >= 100 ? "Full" : "Holding at \(percent)%" }
         return time.map { "\($0) left" } ?? "On battery"
     }
+    /// The state without the percentage.
+    var shortState: String {
+        switch source {
+        case .charging: time.map { "\($0) to full" } ?? "Charging"
+        case .holding: percent >= 100 ? "Full" : "Holding"
+        case .battery: time.map { "\($0) left" } ?? "On battery"
+        }
+    }
     var charger: String? {
         guard pluggedIn else { return nil }
         switch (chargerWattsNow, chargerWatts) {
-        case let (now?, most?): return String(format: "%.1f of %dW", max(now, 0), most)
-        case let (now?, nil): return String(format: "%.1fW", max(now, 0))
-        case let (nil, most?): return "\(most)W"
+        case let (now?, most?): return String(format: "%.1f of %d W", max(now, 0), most)
+        case let (now?, nil): return String(format: "%.1f W", max(now, 0))
+        case let (nil, most?): return "\(most) W"
         default: return nil
         }
-    }
-    var details: String? {
-        let parts = [health.map { "\($0)% health" }, cycles.map { "\($0) cycles" }].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 

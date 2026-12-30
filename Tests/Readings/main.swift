@@ -36,13 +36,14 @@ b.pluggedIn = true; b.minutesLeft = 0
 check(b.time == nil && b.state == "Holding at 80%" && b.source == .holding, "held at a charge limit")
 b.charging = true; b.minutesLeft = 45
 check(b.time == "0:45" && b.state == "Charging, full in 0:45" && b.source == .charging, "charging")
+check(b.shortState == "0:45 to full" && MacBattery(percent: 80, pluggedIn: true).shortState == "Holding"
+      && MacBattery(percent: 100, pluggedIn: true).shortState == "Full" && MacBattery(percent: 50, minutesLeft: 61).shortState == "1:01 left", "short states")
 b.percent = 15
 check(!b.isLow && MacBattery(percent: 20).isLow, "low only when not charging")
-b.health = 91; b.cycles = 203; b.chargerWatts = 90
-check(b.details == "91% health · 203 cycles" && MacBattery(percent: 5).details == nil, "details")
-check(b.charger == "90W", "the charger's size")
+b.chargerWatts = 90
+check(b.charger == "90 W", "the charger's size")
 b.chargerWattsNow = 8.27
-check(b.charger == "8.3 of 90W", "what the charger is giving")
+check(b.charger == "8.3 of 90 W", "what the charger is giving")
 b.pluggedIn = false
 check(b.charger == nil && MacBattery(percent: 50).source == .battery, "no charger on battery")
 check([5, 25, 50, 75, 100].map { batterySymbol(percent: $0, charging: false) } == ["0", "25", "50", "75", "100"].map { "battery.\($0)percent" }, "battery pictures")

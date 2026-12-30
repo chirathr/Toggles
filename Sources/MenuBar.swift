@@ -10,7 +10,7 @@ enum BarPart: String, CaseIterable, Identifiable {
         switch self {
         case .cup: "Coffee cup"
         case .battery: "Battery"
-        case .cpu: "CPU temperature"
+        case .cpu: "Temperature"
         case .power: "Power use"
         }
     }
@@ -91,7 +91,9 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         popover.contentViewController = content
         NSApplication.shared.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        let window = popover.contentViewController?.view.window
+        window?.makeKey()
+        DispatchQueue.main.async { window?.makeFirstResponder(nil) }  // no highlight around the first switch
     }
 
     func popoverDidClose(_ notification: Notification) {

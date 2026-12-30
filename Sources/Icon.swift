@@ -32,9 +32,9 @@ enum Icon {
     /// Full while the Mac is being kept awake.
     static func cup(full: Bool) -> Piece {
         let name = full ? "mug.fill" : "mug"
-        return Piece(width: 16) { x in
-            guard let picture = symbol(name, size: 14, weight: .medium) else { return }
-            let place = NSPoint(x: (x + (16 - picture.size.width) / 2).rounded(), y: (11 - picture.size.height / 2).rounded())
+        return Piece(width: 15) { x in
+            guard let picture = symbol(name, size: 13, weight: .medium) else { return }
+            let place = NSPoint(x: (x + (15 - picture.size.width) / 2).rounded(), y: (11 - picture.size.height / 2).rounded())
             for _ in 1...2 { picture.draw(at: place, from: .zero, operation: .sourceOver, fraction: 1) }  // twice, to match the text
         }
     }
@@ -54,20 +54,13 @@ enum Icon {
         }
     }
 
-    /// The narrow version of the system font, with digits of equal width so that the text doesn't shift about.
-    private static func condensed(_ size: CGFloat) -> NSFont {
-        let font = NSFont.systemFont(ofSize: size, weight: .semibold, width: .condensed)
-        let digits: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
-        return NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [digits]]), size: size) ?? font
-    }
-
     /// One large line, or two that fill the height.
     static func text(_ rows: [String]) -> Piece {
         let two = rows.count > 1
-        let font = condensed(two ? 11.5 : 14.5)
+        let font = NSFont.monospacedDigitSystemFont(ofSize: two ? 10 : 13, weight: .medium)
         let widths = rows.map { ($0 as NSString).size(withAttributes: [.font: font]).width }
         let width = ceil(widths.max() ?? 0)
-        let baselines: [CGFloat] = two ? [12, 2] : [6]
+        let baselines: [CGFloat] = two ? [12, 3] : [6]
         return Piece(width: width) { x in
             for (index, row) in rows.prefix(2).enumerated() {
                 (row as NSString).draw(at: NSPoint(x: (x + (width - widths[index]) / 2).rounded(), y: baselines[index] + font.descender),
@@ -85,33 +78,26 @@ enum Icon {
         case .charging: "bolt.fill"
         case .holding: "powerplug.portrait.fill"
         }
-        return Piece(width: words.width + 4 + 31) { x in
+        return Piece(width: words.width + 4 + 27) { x in
             words.draw(x)
-            moved(x + words.width + 4, 4) { drawBattery(battery.percent, low: battery.isLow, symbol: symbol) }
+            moved(x + words.width + 4, 5) { drawBattery(battery.percent, low: battery.isLow, symbol: symbol) }
         }
     }
 
-    /// 31 x 14 points.
+    /// 27 x 12 points.
     private nonisolated static func drawBattery(_ percent: Int, low: Bool, symbol name: String?) {
-        let context = NSGraphicsContext.current!.cgContext
-        context.beginTransparencyLayer(auxiliaryInfo: nil)  // so that the gap around the symbol cuts only the battery
         ink.withAlphaComponent(0.6).set()
-        let outline = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 27, height: 13), xRadius: 4, yRadius: 4)
+        let outline = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 23, height: 11), xRadius: 3.5, yRadius: 3.5)
         outline.lineWidth = 1
         outline.stroke()
-        NSBezierPath(roundedRect: NSRect(x: 29, y: 4, width: 2, height: 6), xRadius: 1, yRadius: 1).fill()
+        NSBezierPath(roundedRect: NSRect(x: 25, y: 4, width: 2, height: 4), xRadius: 1, yRadius: 1).fill()
         (low ? NSColor.systemRed : .systemGreen).set()
-        let level = max((24 * CGFloat(min(max(percent, 0), 100)) / 100).rounded(), 2)
-        NSBezierPath(roundedRect: NSRect(x: 2, y: 2, width: level, height: 10), xRadius: min(2.5, level / 2), yRadius: 2.5).fill()
+        let level = max((20 * CGFloat(min(max(percent, 0), 100)) / 100).rounded(), 2)
+        NSBezierPath(roundedRect: NSRect(x: 2, y: 2, width: level, height: 8), xRadius: min(2, level / 2), yRadius: 2).fill()
 
-        if let name, let picture = symbol(name, size: 13, weight: .semibold) {
-            let place = NSPoint(x: (14 - picture.size.width / 2).rounded(), y: (7 - picture.size.height / 2).rounded())
-            for angle in stride(from: 0.0, to: 2 * .pi, by: .pi / 8) {
-                picture.draw(at: NSPoint(x: place.x + 1.5 * cos(angle), y: place.y + 1.5 * sin(angle)), from: .zero, operation: .destinationOut, fraction: 1)
-            }
-            for _ in 1...2 { picture.draw(at: place, from: .zero, operation: .sourceOver, fraction: 1) }  // twice, to stand out
-        }
-        context.endTransparencyLayer()
+        guard let name, let picture = symbol(name, size: name.hasPrefix("powerplug") ? 10 : 9.5, weight: .semibold) else { return }
+        let place = NSPoint(x: (12 - picture.size.width / 2).rounded(), y: (6 - picture.size.height / 2).rounded())
+        for _ in 1...2 { picture.draw(at: place, from: .zero, operation: .sourceOver, fraction: 1) }  // twice, to stand out
     }
 
     private nonisolated static func moved(_ x: CGFloat, _ y: CGFloat, _ draw: () -> Void) {

@@ -1,148 +1,195 @@
 import SwiftUI
 
+/// The panel. Everything sits on one grid: an icon column, then text, with controls along the right edge.
 struct Panel: View {
     @ObservedObject var model: Model
+
+    static let iconWidth: CGFloat = 20, iconGap: CGFloat = 8, columnGap: CGFloat = 12
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             heading("This Mac")
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                GridRow { reading("thermometer.medium", "Hottest CPU", model.readings.cpuText.map { $0 + "C" }); reading("bolt", "Power use", model.readings.wattsText) }
-                GridRow { reading("fan", "Fans", model.readings.fansText); reading("memorychip", "Memory", model.readings.memoryText) }
-            }
-            if let battery = model.readings.battery { batteryRow(battery) }
-
+            readings
             Divider()
+
             heading("Mice")
             if model.mice.known.isEmpty {
-                Text("No mouse found on a Logitech Bolt receiver. Move the mouse to wake it.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                indented { Text("No mouse found on a Logitech Bolt receiver. Move the mouse to wake it.").detail() }
             }
             ForEach(model.mice.known) { MouseRow(mouse: $0) }
-
             Divider()
+
             row("arrow.up.arrow.down", "Reverse mouse wheel", "The trackpad isn't affected") {
-                Toggle("Reverse mouse wheel", isOn: Binding(get: { model.wheelOn }, set: { model.setWheel(on: $0) }))
+                toggle("Reverse mouse wheel", model.wheelOn) { model.setWheel(on: $0) }
             }
             if model.wheelOn {
-                if model.needsPermission {
-                    VStack(alignment: .leading, spacing: 6) {
-                        warning("Needs permission: Privacy & Security → System & App Protection Override → + → Toggles.")
-                        Button("Open Privacy & Security") { model.openPrivacySettings() }.controlSize(.small)
+                if model.needsPermission { permission } else { tickSize }
+            }
+            row("rectangle.3.group.fill", "MX Master thumb button", "Opens Mission Control") {
+                toggle("MX Master thumb button", model.thumbOn) { model.setThumb(on: $0) }
+            }
+            Divider()
+
+            row("mug.fill", "Keep Mac awake", model.awakeOn ? model.awakeDetail : "Stops the screen turning off") {
+                toggle("Keep Mac awake", model.awakeOn) { model.setAwake(on: $0) }
+            }
+            indented {
+                HStack {
+                    Text("How long")
+                    Spacer(minLength: 8)
+                    Picker("How long", selection: Binding(get: { model.awakeTime }, set: { model.setAwakeTime($0) })) {
+                        ForEach(AwakeTime.allCases) { Text($0.label).tag($0) }
                     }
-                    .padding(.leading, 30)
-                } else {
-                    Stepper(value: Binding(get: { model.linesPerTick }, set: { model.setLinesPerTick($0) }), in: 0...10) {
-                        Text(tickSize).font(.callout).monospacedDigit()
-                    }
-                    .controlSize(.small)
-                    .padding(.leading, 30)
+                    .labelsHidden().controlSize(.small).fixedSize()
                 }
             }
-            row("hand.point.up.left", "MX Master thumb button", "Opens Mission Control") {
-                Toggle("MX Master thumb button", isOn: Binding(get: { model.thumbOn }, set: { model.setThumb(on: $0) }))
-            }
-
             Divider()
-            row("mug", "Keep Mac awake", model.awakeOn ? model.awakeDetail : "Stops the screen turning off") {
-                Toggle("Keep Mac awake", isOn: Binding(get: { model.awakeOn }, set: { model.setAwake(on: $0) }))
-            }
-            Picker("How long", selection: Binding(get: { model.awakeTime }, set: { model.setAwakeTime($0) })) {
-                ForEach(AwakeTime.allCases) { Text($0.label).tag($0) }
-            }
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize()
-            .padding(.leading, 30)
 
-            Divider()
             heading("Show in menu bar")
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                GridRow { barSwitch(.cup); barSwitch(.battery) }
-                GridRow { barSwitch(.cpu); barSwitch(.power) }
-            }
-
+            columns { barSwitch(.battery) } _: { barSwitch(.cpu) }
+            columns { barSwitch(.cup) } _: { barSwitch(.power) }
             Divider()
+
             row("power", "Start at login", nil) {
-                Toggle("Start at login", isOn: Binding(get: { model.startsAtLogin }, set: { model.setStartsAtLogin($0) }))
+                toggle("Start at login", model.startsAtLogin) { model.setStartsAtLogin($0) }
             }
             if let problem = model.loginProblem { warning(problem) }
-
             Divider()
+
             HStack {
-                Text("Quitting turns everything off").font(.caption).foregroundStyle(.secondary)
+                Text("Quitting turns everything off").detail()
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }.controlSize(.small)
             }
         }
+        .font(.system(size: 12))
         .padding(14)
-        .frame(width: 300)
+        .frame(width: 290)
     }
 
-    private var tickSize: String {
-        switch model.linesPerTick {
-        case 0: "Tick size: set by macOS"
-        case 1: "Tick size: 1 line"
-        default: "Tick size: \(model.linesPerTick) lines"
+    // MARK: Parts
+
+    @ViewBuilder private var readings: some View {
+        let now = model.readings
+        columns { reading("thermometer.medium", now.cpuText.map { $0 + "C" }, "Hottest CPU") }
+            _: { reading("bolt.fill", now.wattsText.map { $0.replacingOccurrences(of: "W", with: " W") }, "Power use") }
+        columns { reading("fan.fill", now.fansText, "Fans") }
+            _: { reading("memorychip.fill", now.memoryText, "Memory") }
+        if let battery = now.battery {
+            columns {
+                reading(batterySymbol(percent: battery.percent, charging: battery.charging), "\(battery.percent)%", battery.shortState,
+                        color: battery.isLow ? .red : .green)
+            } _: { reading("powerplug.fill", battery.charger ?? "Not connected", "Charger") }
+            columns { reading("heart.fill", battery.health.map { "\($0)%" }, "Battery health") }
+                _: { reading("arrow.triangle.2.circlepath", battery.cycles.map(String.init), "Charge cycles") }
         }
     }
 
-    private func reading(_ icon: String, _ title: String, _ value: String?) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).frame(width: 20).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value ?? "–").monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-                Text(title).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func batteryRow(_ battery: MacBattery) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: batterySymbol(percent: battery.percent, charging: battery.charging)).frame(width: 20)
-                .foregroundStyle(battery.isLow ? Color.red : .green)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(battery.source == .holding ? battery.state : "\(battery.percent)% · \(battery.state)").monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-                if let details = battery.details { Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }
-            if let charger = battery.charger {
+    private var tickSize: some View {
+        indented {
+            HStack {
+                Text("Tick size")
                 Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(charger).monospacedDigit()
-                    Text("Charger").font(.caption).foregroundStyle(.secondary)
-                }
+                Text(model.linesPerTick == 0 ? "Set by macOS" : model.linesPerTick == 1 ? "1 line" : "\(model.linesPerTick) lines")
+                    .monospacedDigit().foregroundStyle(.secondary)
+                Stepper("Tick size", value: Binding(get: { model.linesPerTick }, set: { model.setLinesPerTick($0) }), in: 0...10)
+                    .labelsHidden().controlSize(.small)
+            }
+        }
+    }
+
+    private var permission: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            warning("Needs permission. Add Toggles under System & App Protection Override.")
+            indented { Button("Open Privacy & Security") { model.openPrivacySettings() }.controlSize(.small) }
+        }
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+    }
+
+    private func warning(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Self.iconGap) {
+            RowIcon("exclamationmark.triangle.fill", color: .orange)
+            Text(text).font(.system(size: 10.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Lines up with the text of the rows.
+    private func indented(@ViewBuilder _ content: () -> some View) -> some View {
+        content().padding(.leading, Self.iconWidth + Self.iconGap)
+    }
+
+    private func columns(@ViewBuilder _ left: () -> some View, @ViewBuilder _ right: () -> some View) -> some View {
+        HStack(spacing: Self.columnGap) {
+            left().frame(maxWidth: .infinity, alignment: .leading)
+            right().frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func reading(_ icon: String, _ value: String?, _ title: String, color: Color = .secondary) -> some View {
+        HStack(spacing: Self.iconGap) {
+            RowIcon(icon, color: color)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(value ?? "–").monospacedDigit().lineLimit(1)
+                Text(title).detail().monospacedDigit().lineLimit(1)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ icon: String, _ title: String, _ detail: String?, @ViewBuilder control: () -> some View) -> some View {
+        HStack(spacing: Self.iconGap) {
+            RowIcon(icon)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                if let detail { Text(detail).detail() }
+            }
+            Spacer(minLength: 8)
+            control()
+        }
+    }
+
+    private func toggle(_ name: String, _ isOn: Bool, _ set: @escaping (Bool) -> Void) -> some View {
+        Toggle(name, isOn: Binding(get: { isOn }, set: set)).labelsHidden().toggleStyle(.switch).controlSize(.mini)
     }
 
     private func barSwitch(_ part: BarPart) -> some View {
         Toggle(part.label, isOn: Binding(get: { model.shown.contains(part) }, set: { model.set(part, shown: $0) }))
-            .toggleStyle(.checkbox)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .toggleStyle(TickStyle())
+    }
+}
+
+/// Every icon has the same weight and is centred in the same column.
+struct RowIcon: View {
+    let name: String
+    let color: Color
+
+    init(_ name: String, color: Color = .secondary) {
+        self.name = name
+        self.color = color
     }
 
-    private func heading(_ text: String) -> some View {
-        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+    var body: some View {
+        // Batteries are much wider than the other icons at the same size.
+        Image(systemName: name).font(.system(size: name.hasPrefix("battery") ? 11.5 : 12.5, weight: .medium))
+            .foregroundStyle(color).frame(width: Panel.iconWidth)
     }
+}
 
-    private func warning(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func row(_ icon: String, _ title: String, _ detail: String?, @ViewBuilder control: () -> some View) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).frame(width: 20).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+/// A checkbox whose box sits in the icon column.
+struct TickStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: Panel.iconGap) {
+                RowIcon(configuration.isOn ? "checkmark.square.fill" : "square", color: configuration.isOn ? .accentColor : .secondary)
+                configuration.label
             }
-            Spacer(minLength: 8)
-            control().labelsHidden().toggleStyle(.switch).controlSize(.small)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }
 
@@ -150,23 +197,26 @@ struct MouseRow: View {
     let mouse: Mouse
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: mouse.connected ? "computermouse.fill" : "computermouse").frame(width: 20)
-                .foregroundStyle(mouse.connected ? Color.accentColor : .secondary)
+        HStack(spacing: Panel.iconGap) {
+            RowIcon("computermouse.fill")
             VStack(alignment: .leading, spacing: 1) {
                 Text(mouse.name ?? "Mouse").lineLimit(1)
-                Text(mouse.connected ? "Connected" : "Asleep or off").font(.caption).foregroundStyle(.secondary)
+                Text(mouse.connected ? "Connected" : "Asleep or off").detail()
             }
             Spacer(minLength: 8)
             if let percent = mouse.percent {
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     Text("\(percent)%").monospacedDigit()
-                    Image(systemName: batterySymbol(percent: percent, charging: mouse.charging))
+                    Image(systemName: batterySymbol(percent: percent, charging: mouse.charging)).font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(percent <= 20 && !mouse.charging ? Color.red : .green)
                 }
-                .foregroundStyle(percent <= 20 && !mouse.charging ? Color.red : .primary)
             }
         }
-        .opacity(mouse.connected ? 1 : 0.6)
+        .opacity(mouse.connected ? 1 : 0.5)
         .accessibilityElement(children: .combine)
     }
+}
+
+private extension Text {
+    func detail() -> Text { font(.system(size: 10.5)).foregroundStyle(.secondary) }
 }
