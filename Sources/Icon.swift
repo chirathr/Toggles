@@ -1,19 +1,8 @@
 import AppKit
 
-/// Pictures for the menu bar. The main one is two switches; the lower one is on while the Mac is being kept awake.
+/// Draws the menu bar item.
 @MainActor
 enum Icon {
-    private static let fullCup = drawCup(full: true), emptyCup = drawCup(full: false)
-    static func cup(full: Bool) -> NSImage { full ? fullCup : emptyCup }
-
-    private static func drawCup(full: Bool) -> NSImage {
-        let image = NSImage(systemSymbolName: full ? "cup.and.saucer.fill" : "cup.and.saucer", accessibilityDescription: nil) ?? NSImage()
-        image.isTemplate = true
-        return image
-    }
-
-    // MARK: The main item: battery, readings and switches in one picture
-
     /// Part of the picture. It is 22 points high, and `draw` gets its left edge.
     struct Piece {
         let width: CGFloat
@@ -23,8 +12,11 @@ enum Icon {
     /// Black or white, to suit the menu bar. It is worked out when drawing.
     private nonisolated static var ink: NSColor { .labelColor }
 
-    static func joined(_ pieces: [Piece], gap: CGFloat = 9) -> NSImage {
+    static let gap: CGFloat = 9
+
+    static func joined(_ pieces: [Piece]) -> NSImage {
         let width = pieces.map(\.width).reduce(0, +) + gap * CGFloat(max(pieces.count - 1, 0))
+        let gap = gap
         let image = NSImage(size: NSSize(width: ceil(width), height: 22), flipped: false) { _ in
             var x: CGFloat = 0
             for piece in pieces {
@@ -37,6 +29,18 @@ enum Icon {
         return image
     }
 
+    /// Full while the Mac is being kept awake.
+    static func cup(full: Bool) -> Piece {
+        Piece(width: 21) { x in
+            let look = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular).applying(.init(paletteColors: [ink]))
+            guard let picture = NSImage(systemSymbolName: full ? "cup.and.saucer.fill" : "cup.and.saucer", accessibilityDescription: nil)?
+                .withSymbolConfiguration(look) else { return }
+            let place = NSPoint(x: x + (21 - picture.size.width) / 2, y: 11 - picture.size.height / 2)
+            for _ in 1...2 { picture.draw(at: place, from: .zero, operation: .sourceOver, fraction: 1) }  // twice, to match the text
+        }
+    }
+
+    /// Two switches, for when there is nothing else to click to open the panel.
     static func switches(awake: Bool) -> Piece {
         Piece(width: 16) { x in
             moved(x - 1, 2) {

@@ -1,7 +1,7 @@
 import Combine
 import SwiftUI
 
-/// Things that can be shown in the menu bar, next to the Toggles icon. Each is also the name of its setting.
+/// Things that can be shown in the menu bar. Each is also the name of its setting.
 enum BarPart: String, CaseIterable, Identifiable {
     case cup = "cupShown", battery = "batteryShown", cpu = "cpuShown", power = "powerShown"
 
@@ -16,20 +16,24 @@ enum BarPart: String, CaseIterable, Identifiable {
     }
 }
 
-/// The icons in the menu bar. The cup is a one-click switch, and the main item opens the panel.
+/// The item in the menu bar. Clicking the cup keeps the Mac awake, and clicking the rest opens the panel.
+/// It is one item because macOS puts wide gaps between separate ones.
 @MainActor
 final class MenuBar: NSObject, NSPopoverDelegate {
-    enum Item: String { case toggles = "Toggles", cup = "Cup" }
-
-    private(set) var items: [Item: NSStatusItem] = [:]
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let popover = NSPopover()
-    private var last: (content: [AnyHashable], image: NSImage)?
     private let model: Model
     private var changes: AnyCancellable?
+    private var drawn: [AnyHashable]?
+    private var cupWidth: CGFloat = 0  // 0 when it is hidden
 
     init(model: Model) {
         self.model = model
         super.init()
+        item.autosaveName = "Toggles"  // macOS remembers where it has been dragged to
+        item.button?.target = self
+        item.button?.action = #selector(clicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         popover.behavior = .transient  // closes on a click elsewhere
         popover.delegate = self
         update()
@@ -38,50 +42,47 @@ final class MenuBar: NSObject, NSPopoverDelegate {
     }
 
     func update() {
+        guard let button = item.button else { return }
         let readings = model.readings
         let battery = model.shown.contains(.battery) ? readings.battery : nil
         let rows = [model.shown.contains(.cpu) ? readings.cpuText ?? "–" : nil, model.shown.contains(.power) ? readings.wattsText ?? "–" : nil].compactMap { $0 }
+        let hasCup = model.shown.contains(.cup)
 
-        // Everything that opens the panel is one item, because macOS puts wide gaps between items.
-        let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, model.awakeOn]
-        set(.toggles, image: drawn(content) {
-            Icon.joined([battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows), Icon.switches(awake: model.awakeOn)].compactMap { $0 })
-        }, tip: battery.map { "Toggles. Battery \($0.percent)%. \($0.state)" } ?? "Toggles")
-        set(.cup, image: model.shown.contains(.cup) ? Icon.cup(full: model.awakeOn) : nil, tip: "Keep Mac awake: \(model.awakeDetail)")
-    }
-
-    /// Draws again only when the content has changed.
-    private func drawn(_ content: [AnyHashable], _ draw: () -> NSImage) -> NSImage {
-        if let last, last.content == content { return last.image }
-        let image = draw()
-        last = (content, image)
-        return image
-    }
-
-    private func set(_ name: Item, image: NSImage?, tip: String) {
-        guard let image else {
-            if let old = items.removeValue(forKey: name) { NSStatusBar.system.removeStatusItem(old) }
-            return
+        // Draw again only when something visible has changed.
+        let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, hasCup, model.awakeOn]
+        if content != drawn {
+            drawn = content
+            var pieces = [battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows)].compactMap { $0 }
+            if pieces.isEmpty { pieces = [Icon.switches(awake: model.awakeOn)] }  // something must open the panel
+            let cup = Icon.cup(full: model.awakeOn)
+            if hasCup { pieces.append(cup) }
+            cupWidth = hasCup ? cup.width : 0
+            button.image = Icon.joined(pieces)
         }
-        let item = items[name] ?? {
-            let new = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-            new.autosaveName = name.rawValue  // macOS remembers where it has been dragged to
-            new.button?.target = self
-            new.button?.action = name == .cup ? #selector(cupClicked) : #selector(clicked)
-            items[name] = new
-            return new
-        }()
-        guard let button = item.button else { return }
-        if button.image !== image { button.image = image }
+        let tip = [battery.map { "Battery \($0.percent)%. \($0.state)" }, "Keep Mac awake: \(model.awakeDetail)"].compactMap { $0 }.joined(separator: "\n")
         if button.toolTip != tip {
             button.toolTip = tip
-            button.setAccessibilityLabel(tip)
+            button.setAccessibilityLabel("Toggles. \(tip)")
         }
     }
 
-    @objc private func cupClicked() { model.setAwake(on: !model.awakeOn) }
+    /// The cup is at the right end of the picture, which is centred in the button.
+    /// Its area also takes half the gap before it and the margin after it.
+    func isCup(at x: CGFloat) -> Bool {
+        guard cupWidth > 0, let button = item.button, let image = button.image else { return false }
+        return x >= button.bounds.midX + image.size.width / 2 - cupWidth - Icon.gap / 2
+    }
 
     @objc private func clicked(_ button: NSStatusBarButton) {
+        if let event = NSApplication.shared.currentEvent, event.type == .leftMouseUp,
+           isCup(at: button.convert(event.locationInWindow, from: nil).x) {
+            model.setAwake(on: !model.awakeOn)
+        } else {
+            togglePanel(from: button)
+        }
+    }
+
+    private func togglePanel(from button: NSStatusBarButton) {
         if popover.isShown { return popover.performClose(nil) }
         model.panelOpened()
         let content = NSHostingController(rootView: Panel(model: model))

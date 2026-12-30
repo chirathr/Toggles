@@ -45,11 +45,10 @@ unchanged code again keeps it.
 
 ## Keep Mac awake
 
-Click the **cup** in the menu bar to turn this on or off. The cup is full while it is on. The panel has the same switch,
-sets how long it lasts, and can hide the cup.
+Click the **cup** in the menu bar to turn this on or off. The cup is full while it is on. Clicking the rest of the item,
+or right-clicking the cup, opens the panel, which has the same switch and sets how long it lasts.
 
-This stops the screen turning off and the Mac sleeping when idle. The lower switch in the menu bar icon
-turns on while this is active.
+This stops the screen turning off and the Mac sleeping when idle.
 
 - The screen won't lock by itself, so lock it with Ctrl+Cmd+Q when you step away.
 - Closing a MacBook's lid still puts it to sleep.
@@ -63,8 +62,8 @@ turns on while this is active.
 - **The battery** in the menu bar is green, or red at 20% and below. A bolt means charging, with the time until full.
   A plug means plugged in but holding, such as at an 80% limit. On battery, it shows the time left.
 - **Charger** in the panel is what it is giving now, out of the most it can give.
-- **One wide item.** The battery and readings share one menu bar item with the Toggles icon, because macOS puts wide gaps
-  between separate items.
+- **One item.** The battery, readings and cup share one menu bar item, because macOS puts wide gaps between separate ones.
+  If only the cup is left, or nothing, a switches icon appears so that the panel can still be opened.
 - **CPU temperature** is the hottest of the efficiency and performance cores. The sensor names in `Sensors.swift` are for
   an M3 Pro and aren't documented by Apple. Other chips may show "–" until theirs are added.
 - **Memory** is the same sum as Memory Used in Activity Monitor.
