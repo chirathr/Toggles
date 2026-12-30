@@ -125,10 +125,10 @@ struct Panel: View {
 
     private var fanDetail: String {
         switch model.fanState {
-        case .automatic: "Controlled by macOS"
+        case .automatic: "Set by macOS"
         case .starting: "Starting…"
-        case .cool: "Keeping the Mac cool"
-        case .failed: "Failed, so on Auto"
+        case .cool: "Keeping cool"
+        case .failed: "Failed, on Auto"
         }
     }
 
