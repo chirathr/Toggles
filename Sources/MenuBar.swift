@@ -2,18 +2,8 @@ import Combine
 import SwiftUI
 
 /// Things that can be shown in the menu bar. Each is also the name of its setting.
-enum BarPart: String, CaseIterable, Identifiable {
+enum BarPart: String, CaseIterable {
     case cup = "cupShown", battery = "batteryShown", cpu = "cpuShown", power = "powerShown"
-
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .cup: "Coffee cup"
-        case .battery: "Battery"
-        case .cpu: "Temperature"
-        case .power: "Power"
-        }
-    }
 }
 
 /// Two items in the menu bar: the readings, which open the panel, and the cup, where a click keeps the Mac awake.
@@ -48,12 +38,14 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         let battery = model.shown.contains(.battery) ? readings.battery : nil
         let rows = [model.shown.contains(.cpu) ? readings.cpuText ?? "–" : nil, model.shown.contains(.power) ? readings.wattsText ?? "–" : nil].compactMap { $0 }
 
+        let hasNothing = battery == nil && rows.isEmpty  // then two switches are shown, because something must open the panel
+
         // Draw again only when something visible has changed.
-        let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, model.awakeOn]
+        let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, hasNothing && model.awakeOn]
         if content != drawn {
             drawn = content
             var pieces = [battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows, widest: model.shown.contains(.power) ? "88.8W" : "88°")].compactMap { $0 }
-            if pieces.isEmpty { pieces = [Icon.switches(awake: model.awakeOn)] }  // something must open the panel
+            if hasNothing { pieces = [Icon.switches(awake: model.awakeOn)] }
             let oldWidth = button.image?.size.width
             button.image = Icon.joined(pieces)
             if popover.isShown, oldWidth != button.image?.size.width {
@@ -113,6 +105,7 @@ final class MenuBar: NSObject, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
+        guard !popover.isShown else { return }  // opened again while it was closing
         popover.contentViewController = nil
         model.panelClosed()
     }

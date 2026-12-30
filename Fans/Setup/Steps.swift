@@ -12,19 +12,26 @@ enum Steps {
         for i in $(/usr/bin/seq 100); do /bin/launchctl print system/\(name) >/dev/null 2>&1 || break; /bin/sleep 0.2; done
         """
 
-    /// The copies belong to root, so nothing can change them later without a password. The copy is checked against the
-    /// hash from the build before it is ever run.
-    static func install(from folder: String, hash: String) -> String? {
-        guard hash.count == 40, hash.allSatisfy(\.isHexDigit) else { return nil }
+    /// The copies belong to root, so nothing can change them later without a password. Both copies are checked against the
+    /// hashes from the build before anything is run.
+    static func install(from folder: String, helperHash: String, jobHash: String) -> String? {
+        guard helperHash.count == 40, jobHash.count == 64, (helperHash + jobHash).allSatisfy(\.isHexDigit) else { return nil }
         return """
             set -e
             \(stop)
             /usr/bin/install -d -o root -g wheel -m 755 /Library/PrivilegedHelperTools
             /usr/bin/install -o root -g wheel -m 755 \(quoted("\(folder)/\(name)")) \(program)
-            /usr/bin/codesign --verify --strict -R='cdhash H"\(hash)"' \(program) || { /bin/rm -f \(program); echo "The helper isn't the one that was built." >&2; exit 1; }
             /usr/bin/install -o root -g wheel -m 644 \(quoted("\(folder)/\(name).plist")) \(job)
+            \(check(program: program, helperHash: helperHash, job: job, jobHash: jobHash)) || { /bin/rm -f \(program) \(job); echo "The helper isn't the one that was built." >&2; exit 1; }
             /bin/launchctl bootstrap system \(job)
             """
+    }
+
+    /// Succeeds only if both files are exactly the ones that were built.
+    static func check(program: String, helperHash: String, job: String, jobHash: String) -> String {
+        """
+        { /usr/bin/codesign --verify --strict -R='cdhash H"\(helperHash)"' \(quoted(program)) && [ "$(/usr/bin/shasum -a 256 < \(quoted(job)))" = '\(jobHash)  -' ]; }
+        """
     }
 
     static let remove = """

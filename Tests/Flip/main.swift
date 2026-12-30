@@ -58,4 +58,4 @@ let click = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCurso
 check(!flipIfWheel(click, linesPerTick: 3) && click.type == .leftMouseDown, "other events are untouched")
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
-if failures > 0 { fatalError() }
+exit(failures == 0 ? 0 : 1)

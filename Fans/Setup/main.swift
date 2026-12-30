@@ -16,7 +16,11 @@ func ask(_ title: String, _ text: String, _ buttons: [String], style: NSAlert.St
 }
 
 @MainActor
-func run(_ command: String, prompt: String) {
+func run(_ command: String?, prompt: String) {
+    guard let command else {
+        _ = ask("That didn't work", "This copy of Toggles is incomplete. Build and install it again.", ["OK"], style: .warning)
+        return
+    }
     var error: NSDictionary?
     NSAppleScript(source: Steps.asAdministrator(command, prompt: prompt))?.executeAndReturnError(&error)
     guard let error, error[NSAppleScript.errorNumber] as? Int != -128 else { return }  // -128: cancelled
@@ -26,19 +30,19 @@ func run(_ command: String, prompt: String) {
 @MainActor
 func setUp() {
     let folder = Bundle.main.resourcePath ?? ""
-    let hash = Bundle.main.object(forInfoDictionaryKey: "FanHelperHash") as? String ?? ""
-    let install = Steps.install(from: folder, hash: hash)
+    func hash(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
+    let install = Steps.install(from: folder, helperHash: hash("FanHelperHash"), jobHash: hash("FanJobHash"))
     let about = """
         Only an administrator can set the fans, so Cool mode needs a small helper. It has no network access, and it gives \
         the fans back to macOS when Toggles quits or anything goes wrong.
         """
     if FileManager.default.fileExists(atPath: Steps.program) {
         switch ask("The fan helper is installed", about, ["Reinstall", "Remove", "Cancel"]) {
-        case 0: if let install { run(install, prompt: "Toggles wants to reinstall its fan helper.") }
+        case 0: run(install, prompt: "Toggles wants to reinstall its fan helper.")
         case 1: run(Steps.remove, prompt: "Toggles wants to remove its fan helper.")
         default: break
         }
-    } else if ask("Install the fan helper?", about, ["Install", "Cancel"]) == 0, let install {
+    } else if ask("Install the fan helper?", about, ["Install", "Cancel"]) == 0 {
         run(install, prompt: "Toggles wants to install its fan helper.")
     }
 }

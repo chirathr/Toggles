@@ -12,6 +12,7 @@ final class Wheel {
     static var onPause: () -> Void = {}
 
     private var tap: CFMachPort?
+    private var loop: CFRunLoop?
 
     /// Returns false if there is no permission.
     func start() -> Bool {
@@ -35,19 +36,27 @@ final class Wheel {
             },
             userInfo: nil)
         guard let tap, let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return false }
-        // Its own thread, so that scrolling never waits for the menu. It ends when the tap is stopped.
+        // Its own thread, so that scrolling never waits for the menu.
         nonisolated(unsafe) let events = source
+        nonisolated(unsafe) var threadLoop: CFRunLoop?
+        let ready = DispatchSemaphore(value: 0)
         let thread = Thread {
+            threadLoop = CFRunLoopGetCurrent()
             CFRunLoopAddSource(CFRunLoopGetCurrent(), events, .commonModes)
+            ready.signal()
             CFRunLoopRun()
         }
         thread.qualityOfService = .userInteractive
         thread.start()
+        ready.wait()
+        loop = threadLoop
         return true
     }
 
     func stop() {
         if let tap { CFMachPortInvalidate(tap) }
+        if let loop { CFRunLoopWakeUp(loop) }  // it notices that it has nothing left to do, and its thread ends
         tap = nil
+        loop = nil
     }
 }

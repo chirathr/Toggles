@@ -18,6 +18,8 @@
 	<string>1</string>
 	<key>FanHelperHash</key>
 	<string>set by build.sh</string>
+	<key>FanJobHash</key>
+	<string>set by build.sh</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
 	<key>LSUIElement</key>

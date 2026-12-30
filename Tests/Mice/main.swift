@@ -1,4 +1,6 @@
 // Plays made-up mouse messages through the tracking logic. Nothing is sent to a real mouse.
+import Darwin
+
 var failures = 0
 func check(_ ok: Bool, _ what: String) { print(ok ? "ok    " : "FAIL  ", what); if !ok { failures += 1 } }
 func msg(_ b: [UInt8]) -> [UInt8] { Array((b + [UInt8](repeating: 0, count: 20)).prefix(20)) }
@@ -42,6 +44,11 @@ let reconnect = mice.handle([0x10, 1, 0x41, 0x10, 0x02, 0, 0])
 check(mice.mxMasterSlots.isEmpty, "a new connection isn't treated as an MX Master until it says so")
 answer(reconnect, name: "MX Master 3S", percent: 60, to: &mice)
 check(mice.mxMasterSlots == [1], "and is once it does")
+_ = mice.handle([0x10, 1, 0x41, 0x10, 0x02, 0, 0])  // reconnects, but its replies are lost
+let again = mice.handle(msg([0x11, 1, 4, 0x00, 1]))
+check(again.count == 2, "asks again if a reconnecting mouse's replies were lost")
+answer(again, name: "MX Master 3S", percent: 60, to: &mice)
+check(mice.mxMasterSlots == [1] && mice.handle(msg([0x11, 1, 4, 0x00, 1])).isEmpty, "until it has answered")
 _ = mice.handle([0x10, 5, 0x8F, 0, 0x01, 0x09, 0])
 check(mice.known.count == 2, "empty slots aren't listed")
 let before = mice.known
@@ -58,4 +65,4 @@ mice.disconnectAll()
 check(mice.known.allSatisfy { !$0.connected }, "unplugging the receiver disconnects all")
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
-if failures > 0 { fatalError() }
+exit(failures == 0 ? 0 : 1)

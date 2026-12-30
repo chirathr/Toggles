@@ -8,7 +8,6 @@ A small menu bar app with a few switches for macOS, mostly for Logitech mice. No
   sent anything about their buttons
 - **Shows which mice are connected** and their battery levels
 - **Keeps the Mac awake** when you ask it to, for a set time or until you turn it off
-
 - **Shows the Mac's battery, hottest CPU core and power use** in the menu bar, each of which can be hidden
 - **Shows fans, memory and battery health** in the panel
 - **Keeps the Mac cooler** under heavy work by running the fans earlier, with an optional helper
@@ -90,8 +89,10 @@ for your password. Afterwards, the gear next to Auto and Cool offers to reinstal
 in `Fans/Helper`, `SensorChip.swift` or `SensorMessage.swift` changes.
 
 Toggles is sandboxed, so it can't install anything itself. The button opens **Fan Helper Setup**, a separate small app
-inside Toggles that isn't sandboxed. It runs only when opened, and never sees the password. Before the helper is first run,
-its copy is checked against the hash from the build.
+inside Toggles that isn't sandboxed. It runs only when opened, and never sees the password. Opening it switches the fans to
+Auto, so choose Cool again afterwards. Before the helper is first run, the installed copies are checked against the hashes
+from the build. That catches damaged or mixed-up files, but not malware already running as you, which could change the
+hashes too.
 
 **Before deleting Toggles**, remove the helper with the gear.
 
@@ -100,8 +101,9 @@ How it is kept safe:
 - **It takes no instructions.** While Toggles holds a connection open, the fans are on Cool. Otherwise macOS has them.
   Any program on this Mac could open one, but Cool or Auto is all it could choose.
 - **It can write only three settings**: the fan lock, manual or automatic, and a speed between the fan's own limits.
-- **It gives the fans back** when Toggles quits or crashes, the Mac sleeps, the sensors stop answering or anything else
-  takes over the fans. If the helper itself is cut short, macOS restarts it, and that is the first thing it does.
+- **It gives the fans back** when Toggles quits or crashes, the Mac sleeps, the sensors stop answering or something else
+  insists on controlling the fans. This happens at once, even while it is still taking over. If it fails, or the helper is
+  cut short, macOS restarts it, and giving the fans back is the first thing it does.
 - **It is boxed in**: no network, no writing files, no starting programs, and no reading home folders.
 - **It runs only while it is needed**, and its files belong to the administrator.
 
@@ -112,15 +114,14 @@ Don't use another fan control app at the same time.
 The permission is broad, and macOS has no narrower one for changing scroll events. So the app is limited in other ways:
 
 - **Scroll events only.** That is all it asks macOS for, so keys and clicks are never delivered to it.
-- **Sandboxed.** macOS blocks network access and your files. The only exceptions are USB devices, the
-  Mac's sensor chip, and talking to the fan helper.
+- **Sandboxed.** macOS blocks network access and your files. The only exceptions are USB devices, the Mac's sensor chip,
+  and talking to the fan helper.
 - **Only the receiver's control channel is opened.** It carries no typing, movement or normal clicks.
 - **The app only reads the sensor chip.** Just the separate fan helper has code to write to it.
 - **Hardened runtime.** Other programs can't inject code into it.
 - **Signed ad hoc.** macOS recognises the app by its code hash, so a changed copy doesn't inherit the permission, and
   there is no signing key to steal.
-- **It stores only its own settings**: what is on, the tick size, and how long to stay awake, and
-  what is in the menu bar.
+- **It stores only its own settings**: what is on, the tick size, how long to stay awake, and what is in the menu bar.
 - `build.sh` refuses to produce an app that has unexpected entitlements, non-Apple libraries, or calls to a list of
   sensitive functions. That list is a safety net against mistakes, not a proof.
 

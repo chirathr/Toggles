@@ -4,6 +4,7 @@ import Foundation
 enum SensorMessage {
     enum Question: UInt8 { case read = 5, describe = 9 }
     static let size = 80
+    static let noSuchKey: UInt8 = 132
 
     static func ask(_ question: Question, key: String, length: UInt32 = 0) -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: size)

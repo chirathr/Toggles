@@ -43,7 +43,11 @@ nm -u "$helper" | grep -E '^ *_(socket|connect|getaddrinfo|system|popen|posix_sp
 cp Fans/Helper/local.toggles.fans.plist Icon/Toggles.icns "$setup/Contents/Resources/"
 xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Fans/Setup/*.swift -o "$setup/Contents/MacOS/Fan Helper Setup"
 cp Fans/Setup/Info.plist "$setup/Contents/"
-plutil -replace FanHelperHash -string "$(codesign -dvvv "$helper" 2>&1 | sed -n 's/^CDHash=//p')" "$setup/Contents/Info.plist"
+helper_hash=$(codesign -dvvv "$helper" 2>&1 | sed -n 's/^CDHash=//p')
+job_hash=$(shasum -a 256 < Fans/Helper/local.toggles.fans.plist | cut -d' ' -f1)
+[[ $#helper_hash == 40 && $#job_hash == 64 ]] || fail "couldn't work out the fan helper's hashes"
+plutil -replace FanHelperHash -string "$helper_hash" "$setup/Contents/Info.plist"
+plutil -replace FanJobHash -string "$job_hash" "$setup/Contents/Info.plist"
 codesign --force --sign - --options runtime "$setup"
 codesign --verify --strict "$setup" || fail "bad setup signature"
 no_foreign_libraries "$setup/Contents/MacOS/Fan Helper Setup"

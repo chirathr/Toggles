@@ -69,11 +69,11 @@ struct Panel: View {
 
             heading("Readings in menu bar")
             HStack(spacing: 0) {
-                barSwitch(.battery)
+                barSwitch("Battery", .battery)
                 Spacer(minLength: 4)
-                barSwitch(.cpu)
+                barSwitch("Temperature", .cpu)
                 Spacer(minLength: 4)
-                barSwitch(.power)
+                barSwitch("Power", .power)
             }
             Divider()
 
@@ -191,8 +191,8 @@ struct Panel: View {
         Toggle(name, isOn: Binding(get: { isOn }, set: set)).labelsHidden().toggleStyle(.switch).controlSize(.mini)
     }
 
-    private func barSwitch(_ part: BarPart) -> some View {
-        Toggle(part.label, isOn: Binding(get: { model.shown.contains(part) }, set: { model.set(part, shown: $0) }))
+    private func barSwitch(_ name: String, _ part: BarPart) -> some View {
+        Toggle(name, isOn: Binding(get: { model.shown.contains(part) }, set: { model.set(part, shown: $0) }))
             .toggleStyle(TickStyle())
     }
 }
@@ -208,9 +208,7 @@ struct RowIcon: View {
     }
 
     var body: some View {
-        // Batteries are much wider than the other icons at the same size.
-        Image(systemName: name).font(.system(size: name.hasPrefix("battery") ? 11.5 : 12.5, weight: .medium))
-            .foregroundStyle(color).frame(width: Panel.iconWidth)
+        Image(systemName: name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(color).frame(width: Panel.iconWidth)
     }
 }
 

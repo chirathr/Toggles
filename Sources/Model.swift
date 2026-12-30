@@ -69,7 +69,10 @@ final class Model: ObservableObject {
                 MainActor.assumeIsolated { self?.screen(off: off) }
             }
         }
-        fans.onChange = { [weak self] in self?.fanState = $0 }
+        fans.onChange = { [weak self] state in
+            self?.fanState = state
+            if state == .failed { self?.coolFans = false }  // so that Cool can be chosen again. The setting is kept
+        }
         checkFanHelper()
         if coolFans { fans.start() }
         sensors.watchBattery { [weak self] in self?.readBattery() }
@@ -234,7 +237,7 @@ final class Model: ObservableObject {
     private func readSensors() {
         var now = readings
         if panelOpen {
-            now = sensors.readAll()
+            now = sensors.readAll(battery: readings.battery)
             checkFanHelper()
         } else {
             if shown.contains(.cpu) { now.cpu = sensors.cpu() }
@@ -258,6 +261,7 @@ final class Model: ObservableObject {
 
     func panelOpened() {
         panelOpen = true
+        readBattery()
         updateSensors()
         if needsPermission { startWheel() }
         refreshMice()

@@ -28,6 +28,9 @@ check(r.cpuText == "61°" && r.wattsText == "7.5W" && r.fansText == "Off" && r.m
 r.fans = [2317, 2501.6]; r.watts = 102.4
 check(r.fansText == "2502 rpm" && r.wattsText == "102W", "with fans on and under load too")
 
+r.fans = [1e30, 2317]
+check(r.fansText == "2317 rpm", "leaves out impossible fan speeds")
+
 var b = MacBattery(percent: 80, minutesLeft: 185)
 check(b.time == "3:05" && b.state == "3:05 left" && !b.isLow, "time left on battery")
 b.minutesLeft = -1
@@ -49,4 +52,4 @@ check(b.charger == nil && MacBattery(percent: 50).source == .battery, "no charge
 check([5, 25, 50, 75, 100].map { batterySymbol(percent: $0, charging: false) } == ["0", "25", "50", "75", "100"].map { "battery.\($0)percent" }, "battery pictures")
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
-if failures > 0 { fatalError() }
+exit(failures == 0 ? 0 : 1)

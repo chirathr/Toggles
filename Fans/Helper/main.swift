@@ -11,7 +11,8 @@ final class Helper: @unchecked Sendable {  // everything happens on one queue
     static let name = "local.toggles.fans"
     let queue = DispatchQueue(label: name)
     private let control = FanControl(chip: FanWriter())
-    private var peers: [ObjectIdentifier: xpc_connection_t] = [:]
+    private var peers: [ObjectIdentifier: xpc_connection_t] = [:]  // those that asked for Cool
+    private var unanswered: [(peer: xpc_connection_t, question: xpc_object_t)] = []
     private var listener: xpc_connection_t?
     private var timer: DispatchSourceTimer?
     private var signals: [DispatchSourceSignal] = []
@@ -43,47 +44,61 @@ final class Helper: @unchecked Sendable {  // everything happens on one queue
         xpc_connection_set_target_queue(peer, queue)
         xpc_connection_set_event_handler(peer) { event in
             if xpc_get_type(event) == XPC_TYPE_DICTIONARY {
-                // The contents don't matter. The answer says whether Cool mode is on.
+                // The contents don't matter. The answer, once it is known, says whether Cool mode is on.
                 self.peers[id] = peer
-                let works = self.timer != nil || self.start()
-                if let reply = xpc_dictionary_create_reply(event) {
-                    xpc_dictionary_set_bool(reply, "cool", works)
-                    xpc_connection_send_message(peer, reply)
-                }
-                if !works { xpc_connection_send_barrier(peer) { self.stop() } }  // after the answer has gone
-            } else {  // Toggles has let go, quit or crashed
-                self.peers[id] = nil
-                if self.peers.isEmpty { self.stop() }
+                self.unanswered.append((peer, event))
+                if self.control.inControl { self.answer(true) } else { self.start() }
+            } else if self.peers.removeValue(forKey: id) != nil, self.peers.isEmpty {  // Toggles has let go, quit or crashed
+                self.stop()
             }
         }
         xpc_connection_resume(peer)
     }
 
-    private func start() -> Bool {
-        guard !asleep else { return true }  // starts on waking
-        guard control.begin() else { return false }
-        let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + 2, repeating: 2, leeway: .milliseconds(300))
-        timer.setEventHandler { if !self.control.step() { self.stop() } }
-        timer.resume()
-        self.timer = timer
-        return true
+    private func answer(_ cool: Bool) {
+        for (peer, question) in unanswered {
+            guard let reply = xpc_dictionary_create_reply(question) else { continue }
+            xpc_dictionary_set_bool(reply, "cool", cool)
+            xpc_connection_send_message(peer, reply)
+        }
+        unanswered = []
     }
 
-    /// Back to macOS. Closing the connections tells Toggles.
+    /// Does nothing if it is already starting, or until the Mac wakes. The queue stays free while macOS lets go of the
+    /// fans, so quitting, sleep and lost connections are always dealt with at once.
+    private func start() {
+        guard timer == nil, !asleep, !peers.isEmpty else { return }
+        guard control.begin() else { return stop() }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.setEventHandler { if self.control.step() { self.scheduleStep() } else { self.stop() } }
+        self.timer = timer
+        scheduleStep()
+        timer.resume()
+    }
+
+    private func scheduleStep() {
+        if control.inControl { answer(true) }
+        timer?.schedule(deadline: .now() + control.pace, leeway: .milliseconds(control.inControl ? 300 : 50))
+    }
+
+    /// Back to macOS first. Then tell Toggles, by answering and closing the connections.
     private func stop() {
-        timer?.cancel()
-        timer = nil
-        control.end()
-        peers.values.forEach(xpc_connection_cancel)
+        release()
+        answer(false)
+        for peer in peers.values { xpc_connection_send_barrier(peer) { xpc_connection_cancel(peer) } }  // once the answer has gone
         peers = [:]
         quitWhenIdle()
     }
 
-    private func quit() {
-        control.end()
-        exit(0)
+    @discardableResult
+    private func release() -> Bool {
+        timer?.cancel()
+        timer = nil
+        return control.end()
     }
+
+    /// If the fans couldn't be given back, it says it failed. macOS then starts it again, and it tries again.
+    private func quit() { exit(release() ? 0 : 1) }
 
     /// macOS starts the helper again when it is needed.
     private func quitWhenIdle() {
@@ -105,13 +120,11 @@ final class Helper: @unchecked Sendable {  // everything happens on one queue
             IOAllowPowerChange(powerPort, Int(bitPattern: argument))
         case 0xE000_0280:  // going to sleep
             asleep = true
-            timer?.cancel()
-            timer = nil
-            control.end()
+            release()
             IOAllowPowerChange(powerPort, Int(bitPattern: argument))
         case 0xE000_0300:  // awake again
             asleep = false
-            if !peers.isEmpty, timer == nil, !start() { stop() }
+            start()
         default: break
         }
     }

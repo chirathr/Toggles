@@ -43,72 +43,89 @@ struct SmoothTemperature {
 }
 
 /// Runs the fans in Cool mode. Whenever anything is in doubt, it says so, and the caller gives the fans back to macOS.
+/// Nothing here waits for long, so that the caller can always stop it at once.
 final class FanControl<Chip: FanChip> {
-    private struct Fan { let lowest, highest: Double; var speed = 0.0 }
-
     private let chip: Chip
-    private var fans: [Fan] = []
+    private var fans: [(lowest: Double, highest: Double)] = []
     private var smooth = SmoothTemperature()
     private var missed = 0
+    private var waits = 0
+    private(set) var inControl = false
 
     init(chip: Chip) { self.chip = chip }
 
-    /// Takes over from macOS. Returns whether it worked.
+    /// Seconds until the next `step`.
+    var pace: Double { inControl ? 2 : 0.25 }
+
+    /// Starts taking over from macOS, which can need a while to let go. Returns false if it can't be done.
+    /// Then call `step` at the `pace` above. The fans are ours once `inControl` is true.
     func begin() -> Bool {
         smooth = SmoothTemperature()
         missed = 0
+        waits = 0
+        inControl = false
         fans = []
         guard let hottest = hottest(), let count = chip.value("FNum"), (1...4).contains(count) else { return gaveUp("no sensors or fans") }
         for fan in 0..<Int(count) {
             guard let low = chip.value("F\(fan)Mn"), let high = chip.value("F\(fan)Mx"), low >= 500, high > low, high <= 12000 else { return gaveUp("odd limits for fan \(fan)") }
-            fans.append(Fan(lowest: low, highest: high))
+            fans.append((low, high))
         }
         chip.note("taking over \(fans.count) fans at \(Int(hottest)) degrees")
-        if !setManual(tries: 1) {
-            chip.note("not straight away (\(chip.lastAnswer)), so unlocking")
-            guard attempt(20, { chip.write(.unlock, 1) }) else { return gaveUp("couldn't unlock: \(chip.lastAnswer)") }
-            chip.pause(3)  // macOS needs a moment to let go
-            guard setManual(tries: 200) else { return gaveUp("macOS kept the fans: \(chip.lastAnswer), modes \(modes)") }
-        }
-        chip.note("in control, modes \(modes)")
-        return step()
+        inControl = setManual(tries: 1)
+        if inControl { return step() }
+        chip.note("not straight away (\(chip.lastAnswer)), so unlocking")
+        return attempt(5, { chip.write(.unlock, 1) }) || gaveUp("couldn't unlock: \(chip.lastAnswer)")
     }
 
-    /// Call every 2 seconds. Returns false if it can no longer be sure of what it is doing.
+    /// Returns false if it can no longer be sure of what it is doing.
     func step() -> Bool {
         guard !fans.isEmpty else { return false }
+        if !inControl {
+            // Leave macOS alone for 3 seconds, then keep asking for about 25 more.
+            waits += 1
+            guard waits > 12, setManual(tries: 1) else { return waits < 100 || gaveUp("macOS kept the fans: \(chip.lastAnswer), modes \(modes)") }
+            inControl = true
+            chip.note("in control, modes \(modes)")
+        }
         guard let hottest = hottest() else {
             missed += 1
             return missed < 3 || gaveUp("the sensors stopped answering")
         }
         missed = 0
         let share = FanCurve.share(at: smooth.add(hottest))
-        for index in fans.indices {
+        for (index, fan) in fans.enumerated() {
             // If macOS has taken a fan back, ask once more. If something else really wants it, let it have it.
             guard chip.manualMode(index) == 1 || setManual(tries: 10) else { return gaveUp("lost the fans, modes \(modes)") }
-            let fan = fans[index]
             let speed = (fan.lowest + (fan.highest - fan.lowest) * share).rounded()
+            // Compare with what the chip has, not with what was last asked for, because macOS may have changed it.
             // Skip tiny changes, but always go all the way up or down.
-            guard abs(speed - fan.speed) >= 100 || (speed != fan.speed && (share == 0 || share == 1)) else { continue }
+            if let now = chip.value("F\(index)Tg"), abs(speed - now) < 100, speed == now || (share > 0 && share < 1) { continue }
             guard attempt(5, { chip.write(.speed(index), speed) }) else { return gaveUp("couldn't set the speed: \(chip.lastAnswer)") }
-            fans[index].speed = speed
         }
         return true
     }
 
-    /// Gives the fans back to macOS. Safe to call at any time.
+    /// Gives the fans back to macOS. Safe to call at any time. Returns true only if macOS certainly has them.
     @discardableResult
     func end() -> Bool {
         fans = []
-        var worked = true
-        for fan in 0..<Int(min(max(chip.value("FNum") ?? 0, 0), 4)) where chip.manualMode(fan) == 1 {
-            if !attempt(20, { chip.write(.manual(fan), 0) }) { worked = false }
+        inControl = false
+        guard let count = chip.value("FNum") else { return gaveUp("can't tell who has the fans: \(chip.lastAnswer)") }
+        var worked = true, changed = false
+        for fan in 0..<Int(min(max(count, 0), 4)) where !isFree(fan) {
+            changed = true
+            if !attempt(20, { chip.write(.manual(fan), 0) && isFree(fan) }) { worked = false }
             _ = attempt(5, { chip.write(.speed(fan), 0) })
         }
-        if let lock = chip.value("Ftst"), lock != 0, !attempt(20, { chip.write(.unlock, 0) }) { worked = false }
-        if !worked { chip.note("couldn't give the fans back: \(chip.lastAnswer), modes \(modes)") }
+        if let lock = chip.value("Ftst"), lock != 0 {
+            changed = true
+            if !attempt(20, { chip.write(.unlock, 0) && chip.value("Ftst") == 0 }) { worked = false }
+        }
+        if changed { chip.note(worked ? "gave the fans back" : "couldn't give the fans back: \(chip.lastAnswer), modes \(modes)") }
         return worked
     }
+
+    private func isFree(_ fan: Int) -> Bool { chip.manualMode(fan).map { $0 != 1 } ?? false }
 
     private func gaveUp(_ reason: String) -> Bool {
         chip.note("gave up: \(reason)")
@@ -122,7 +139,7 @@ final class FanControl<Chip: FanChip> {
         return temperatures.count >= 5 ? temperatures.max() : nil  // a few odd sensors aren't enough to go by
     }
 
-    /// The tries are shared by all fans, so that this never takes much more than 20 seconds.
+    /// The tries are shared by all fans.
     private func setManual(tries: Int) -> Bool {
         attempt(tries) {
             fans.indices.allSatisfy { fan in chip.manualMode(fan) == 1 || (chip.write(.manual(fan), 1) && chip.manualMode(fan) == 1) }

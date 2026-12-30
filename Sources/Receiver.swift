@@ -31,10 +31,11 @@ final class Receiver {
                 receiver.onConnect()
             }
         }, me)
-        IOHIDManagerRegisterDeviceRemovalCallback(manager, { me, _, _, _ in
-            nonisolated(unsafe) let me = me
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, { me, _, _, device in
+            nonisolated(unsafe) let me = me, device = device
             MainActor.assumeIsolated {
                 let receiver = Unmanaged<Receiver>.fromOpaque(me!).takeUnretainedValue()
+                guard receiver.device === device else { return }  // a second receiver
                 receiver.device = nil
                 receiver.onDisconnect()
             }

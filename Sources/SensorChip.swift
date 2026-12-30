@@ -26,7 +26,8 @@ final class SensorChip {
     func info(_ key: String) -> (length: UInt32, type: String)? {
         if let found = known[key] { return found }
         let info = send(SensorMessage.ask(.describe, key: key)).flatMap(SensorMessage.description)
-        known[key] = .some(info)
+        // Remember that a sensor is missing only if the chip says so. Any other failure may pass.
+        if info != nil || (lastResult.system == 0 && lastResult.chip == SensorMessage.noSuchKey) { known[key] = .some(info) }
         return info
     }
 

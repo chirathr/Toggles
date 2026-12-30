@@ -23,17 +23,20 @@ final class Sensors {
     func cpu() -> Double? { Readings.hottest(SensorChip.cpuCores.compactMap(chip.value)) }
     func watts() -> Double? { chip.value("PSTR") }
 
-    /// Everything, for the open panel.
-    func readAll() -> Readings {
+    /// Everything but the battery, for the open panel. Of the battery, only what the charger is giving changes all the time.
+    func readAll(battery: MacBattery?) -> Readings {
         var now = Readings()
         now.cpu = cpu()
         now.watts = watts()
-        now.fans = (0..<min(Int(chip.value("FNum") ?? 0), 4)).compactMap { chip.value("F\($0)Ac") }
+        now.fans = (0..<Int(min(max(chip.value("FNum") ?? 0, 0), 4))).compactMap { chip.value("F\($0)Ac") }
         now.memoryTotal = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
         now.memoryUsed = memoryUsed()
-        now.battery = battery()
+        now.battery = battery
+        if battery?.pluggedIn == true { now.battery?.chargerWattsNow = chargerWatts() }
         return now
     }
+
+    private func chargerWatts() -> Double? { chip.value("PDTR") }
 
     /// The same sum as "Memory Used" in Activity Monitor: apps, wired and compressed.
     private func memoryUsed() -> Double? {
@@ -58,10 +61,10 @@ final class Sensors {
             battery.pluggedIn = details[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
             battery.charging = details[kIOPSIsChargingKey] as? Bool == true
             battery.minutesLeft = details[battery.charging ? kIOPSTimeToFullChargeKey : kIOPSTimeToEmptyKey] as? Int
-            if let original = chip.value("B0DC"), original > 0, let current = chip.value("B0NC") { battery.health = min(Int((current / original * 100).rounded()), 100) }
-            battery.cycles = chip.value("B0CT").map { Int($0) }
+            if let original = chip.value("B0DC"), original > 0, let current = chip.value("B0NC") { battery.health = Int((min(max(current / original, 0), 1) * 100).rounded()) }
+            battery.cycles = chip.value("B0CT").flatMap { Int(exactly: $0) }
             battery.chargerWatts = (IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any])?[kIOPSPowerAdapterWattsKey] as? Int
-            if battery.pluggedIn { battery.chargerWattsNow = chip.value("PDTR") }
+            if battery.pluggedIn { battery.chargerWattsNow = chargerWatts() }
             return battery
         }
         return nil

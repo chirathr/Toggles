@@ -18,7 +18,7 @@ struct Readings: Equatable {
     }
     /// The fastest one.
     var fansText: String? {
-        guard let fastest = fans.max() else { return nil }
+        guard let fastest = fans.filter({ (0..<20000).contains($0) }).max() else { return nil }
         return fastest < 1 ? "Off" : "\(Int(fastest.rounded())) rpm"
     }
     var memoryText: String? { memoryUsed.map { String(format: "%.0f/%.0f GB", $0, memoryTotal) } }

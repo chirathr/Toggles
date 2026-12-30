@@ -25,4 +25,4 @@ check(active() == 0, "stopping twice is harmless")
 check(AwakeTime.allCases.map(\.label) == ["Until I turn it off", "For 30 minutes", "For 1 hour", "For 2 hours", "For 4 hours", "For 8 hours"], "choices read well")
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
-if failures > 0 { fatalError() }
+exit(failures == 0 ? 0 : 1)

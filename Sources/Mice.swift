@@ -43,7 +43,11 @@ struct Mice: Equatable {
         if let mouse = bySlot[slot], mouse.nameIsCurrent, let battery = mouse.batteryFeature {
             return [message(slot, battery, Self.askBattery)]
         }
-        return [message(slot, 0, Self.findName, [0x00, 0x05]), message(slot, 0, Self.findBattery, [0x10, 0x04])]
+        return askEverything(slot)
+    }
+
+    private func askEverything(_ slot: UInt8) -> [Message] {
+        [message(slot, 0, Self.findName, [0x00, 0x05]), message(slot, 0, Self.findBattery, [0x10, 0x04])]
     }
 
     mutating func disconnectAll() {
@@ -70,7 +74,7 @@ struct Mice: Equatable {
 
         var mouse = bySlot[slot] ?? Mouse(slot: slot)
         defer { bySlot[slot] = mouse }
-        let isNew = !mouse.connected || mouse.name == nil
+        let isNew = !mouse.connected || !mouse.nameIsCurrent
         mouse.connected = true
 
         switch (feature, call) {
@@ -101,9 +105,8 @@ struct Mice: Equatable {
             mouse.charging = (1...3).contains(report[6])
             return []
         default:
-            // The mouse woke up or spoke for the first time.
-            guard call & 0x0F == 0, isNew else { return [] }
-            return [message(slot, 0, Self.findName, [0x00, 0x05]), message(slot, 0, Self.findBattery, [0x10, 0x04])]
+            // The mouse woke up, spoke for the first time, or never got to say its name: ask everything.
+            return call & 0x0F == 0 && isNew ? askEverything(slot) : []
         }
     }
 

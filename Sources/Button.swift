@@ -42,10 +42,9 @@ struct ThumbButton {
         guard report.count >= 7, slots.contains(report[1]) else { return [] }
         let slot = report[1], feature = report[2], call = report[3]
 
-        if report[0] == 0x10, feature == 0x41 {  // receiver: a mouse connected (or, with bit 0x40, disconnected)
-            return report[4] & 0x40 == 0 ? setUp(slot: slot) : []
-        }
-        guard report[0] == 0x11, feature != 0x8F, feature != 0xFF else { return [] }  // the last two are errors
+        // Only messages from the mouse itself. The last two are errors. A mouse that reconnects leaves `slots` until it has
+        // said its name again, and is then set up as a new one.
+        guard report[0] == 0x11, feature != 0x8F, feature != 0xFF else { return [] }
 
         if feature == 0 {
             guard report[4] != 0 else { return [] }  // 0: this mouse doesn't have it
