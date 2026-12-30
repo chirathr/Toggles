@@ -208,3 +208,6 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 `Fans/Helper` holds the fan helper: `FanControl.swift` decides (tested), `FanWriter.swift` writes (tested), and `main.swift` runs
 it. `Fans/Setup` installs and removes it (tested, except as an administrator).
 `Icon/make.swift` draws the app icon, `Icon/Toggles.icns`.
+
+`build.sh` runs the tests in `Tests`. `Tests/pictures.sh <folder>` is separate, because it needs a screen: it draws the panel
+with made-up data, and with `--compare <reference folder> <folder>` it names each picture that differs from an earlier run.
