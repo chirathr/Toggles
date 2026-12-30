@@ -2,7 +2,7 @@
 // So each one waits for the answer to the one before, and is repeated if no answer comes. No system access here.
 
 struct Outbox {
-    typealias Message = [UInt8]
+    typealias Message = HIDPP.Message
     enum Step: Equatable { case nothing, send(Message), gaveUp }
     static let tries = 6
 
@@ -19,11 +19,10 @@ struct Outbox {
 
     /// Call with everything the mouse says.
     mutating func heard(_ report: Message) -> Step {
-        guard let first = waiting.first, report.count >= 6 else { return .nothing }
-        let isAnswer = report[2] == first[2] && report[3] == first[3]
-        let isRefusal = report[2] == 0xFF && report[3] == first[2] && report[4] == first[3]
-        let isBusy = isRefusal && report[5] == 8  // then it is worth asking again
-        guard isAnswer || (isRefusal && !isBusy) else { return .nothing }
+        guard let first = waiting.first.flatMap(HIDPP.Report.init), let report = HIDPP.Report(report) else { return .nothing }
+        let isAnswer = report.feature == first.feature && report.call == first.call
+        let isRefusal = report.refusal.map { $0.feature == first.feature && $0.call == first.call && $0.reason != 8 } ?? false  // 8: busy, so ask again
+        guard isAnswer || isRefusal else { return .nothing }
         waiting.removeFirst()
         return waiting.isEmpty ? .nothing : sendFirst()
     }

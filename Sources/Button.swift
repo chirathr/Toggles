@@ -1,81 +1,57 @@
-// What to say to the mouse and how to read its replies. No system access here, so it can be tested on its own.
-//
-// Logitech "HID++" message: [0x11, slot, feature, function << 4 | our tag, up to 16 values].
-// A slot is a mouse's position (1-6) on the receiver. The mouse's own announcements have tag 0.
-
-enum Action: Equatable {
-    case send([UInt8])
-    case showMissionControl
-}
-
-struct ThumbButton {
-    /// Slots with an MX Master. Mice in any other slot are never sent anything.
-    private(set) var slots: Set<UInt8> = []
-
-    private static let control: UInt16 = 0x00C3  // the button under the thumb rest
-    private static let findButtons: UInt8 = 0x0B, findStatus: UInt8 = 0x0C  // tags, to tell the two replies apart
-
-    // Feature numbers differ between mice, so each one is asked.
-    private var buttons: [UInt8: UInt8] = [:]
-    private var status: [UInt8: UInt8] = [:]
+/// Opens Mission Control with the button under the thumb rest, instead of its usual action.
+struct ThumbButton: MouseFeature {
+    private(set) var isOn: Bool
+    private static let button: [UInt8] = [0x00, 0xC3]
+    private var lookup = MouseLookup(0x1B04, tag: .thumbButton, statusTag: .thumbStatus)  // buttons that can be redirected
     private var held: Set<UInt8> = []
 
-    /// Says which slots have an MX Master, and sets up the new ones.
-    mutating func use(slots new: Set<UInt8>) -> [Action] {
-        let added = new.subtracting(slots)
-        slots = new
-        buttons = buttons.filter { new.contains($0.key) }
-        status = status.filter { new.contains($0.key) }
-        held.formIntersection(new)
-        return added.sorted().flatMap(setUp)
-    }
+    init(isOn: Bool = true) { self.isOn = isOn }
 
-    /// Sets every MX Master up again, such as after the Mac has slept.
-    func setUpAgain() -> [Action] { slots.sorted().flatMap(setUp) }
+    // MARK: Setting
 
-    /// Asks a mouse where its button and connection features are. Its replies carry on from there.
-    private func setUp(slot: UInt8) -> [Action] {
-        [message(slot, 0, Self.findButtons, [0x1B, 0x04]), message(slot, 0, Self.findStatus, [0x1D, 0x4B])]
-    }
+    init(_ settings: Settings) { self.init(isOn: settings.thumbOn) }
+    func save(in settings: Settings) { settings.thumbOn = isOn }
 
-    mutating func handle(_ report: [UInt8]) -> [Action] {
-        guard report.count >= 7, slots.contains(report[1]) else { return [] }
-        let slot = report[1], feature = report[2], call = report[3]
+    var control: DeviceControl { DeviceControl(id: "thumb", title: "Thumb button", detail: "Opens Mission Control", kind: .switch(isOn)) }
 
-        // Only messages from the mouse itself. The last two are errors. A mouse that reconnects leaves `slots` until it has
-        // said its name again, and is then set up as a new one.
-        guard report[0] == 0x11, feature != 0x8F, feature != 0xFF else { return [] }
-
-        if feature == 0 {
-            guard report[4] != 0 else { return [] }  // 0: this mouse doesn't have it
-            if call == Self.findStatus { status[slot] = report[4] }
-            guard call == Self.findButtons else { return [] }
-            buttons[slot] = report[4]
-            // Send this button's presses to us instead of its usual action. Forgotten when the mouse is switched off.
-            return [message(slot, report[4], 0x3B, [UInt8(Self.control >> 8), UInt8(Self.control & 0xFF), 0x03])]
-        }
-        guard call & 0x0F == 0 else { return [] }  // a reply to some other program
-
-        if feature == buttons[slot] {
-            guard call == 0 else { return [] }
-            // Lists every redirected button being held, so a release is a list without ours.
-            let isDown = stride(from: 4, to: min(report.count - 1, 12), by: 2)
-                .contains { UInt16(report[$0]) << 8 | UInt16(report[$0 + 1]) == Self.control }
-            if !isDown { held.remove(slot); return [] }
-            return held.insert(slot).inserted ? [.showMissionControl] : []
-        }
-        // The mouse restarted, or spoke for the first time since we started: set it up (again).
-        if feature == status[slot] || buttons[slot] == nil { return setUp(slot: slot) }
+    mutating func set(_ kind: DeviceControl.Kind) -> [Action] {
+        if case .switch(let on) = kind { isOn = on }
         return []
+    }
+
+    // MARK: Mice
+
+    var slots: Set<UInt8> { lookup.slots }
+
+    mutating func use(slots: Set<UInt8>) -> [Action] {
+        held.formIntersection(slots)
+        return lookup.use(slots: slots)
+    }
+
+    func setUpAgain() -> [Action] { lookup.askAgain() }
+
+    mutating func handle(_ message: HIDPP.Message) -> [Action] {
+        switch lookup.handle(message) {
+        case .nothing: return []
+        case .askAgain(let questions): return questions
+        case .found(let slot, let feature): return [redirect(slot, feature, toUs: true)]
+        case .announcement(let report):
+            guard report.function == 0 else { return [] }
+            // Lists up to four redirected buttons being held, so a release is a list without ours.
+            let values = report.values
+            let isDown = stride(from: 0, to: min(values.count - 1, 8), by: 2).contains { Array(values[$0...$0 + 1]) == Self.button }
+            if !isDown { held.remove(report.slot); return [] }
+            return held.insert(report.slot).inserted ? [.showMissionControl] : []
+        }
     }
 
     /// Gives the button its usual action back.
     func release() -> [Action] {
-        buttons.sorted { $0.key < $1.key }.map { message($0.key, $0.value, 0x3B, [UInt8(Self.control >> 8), UInt8(Self.control & 0xFF), 0x02]) }
+        lookup.found.sorted { $0.key < $1.key }.map { redirect($0.key, $0.value, toUs: false) }
     }
 
-    private func message(_ slot: UInt8, _ feature: UInt8, _ call: UInt8, _ values: [UInt8]) -> Action {
-        let start = [0x11, slot, feature, call] + values
-        return .send(start + [UInt8](repeating: 0, count: 20 - start.count))
+    /// Sends this button's presses to us instead of its usual action, or not. Forgotten when the mouse is switched off.
+    private func redirect(_ slot: UInt8, _ feature: UInt8, toUs: Bool) -> Action {
+        .send(HIDPP.change(slot, feature, .init(3, .thumbButton), Self.button + [toUs ? 0x03 : 0x02]))
     }
 }

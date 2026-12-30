@@ -153,7 +153,7 @@ MainActor.assumeIsolated {
 
         let next = FakeMac(store.settings)
         next.receiver.connectMaster()
-        check(!next.logitech.thumbOn && next.bluetooth.uses == [false] && next.receiver.buttonIsOurs == nil, "off is remembered, and the mouse is left alone")
+        check(!next.logitech.features[0].isOn && next.bluetooth.uses == [false] && next.receiver.buttonIsOurs == nil, "off is remembered, and the mouse is left alone")
         setThumb(next, on: true)
         check(store.settings.thumbOn && next.receiver.sent.contains { $0[3] == 0x0B }, "until it is on again")
     }

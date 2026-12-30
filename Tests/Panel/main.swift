@@ -76,8 +76,8 @@ let scenarios = [
     },
     Scenario(name: "devices-bluetooth-off") {
         $0.batteries.show([master])
+        $0.logitech.features = [ThumbButton(isOn: false)]
         $0.logitech.bluetoothMouse = .off
-        $0.logitech.thumbOn = false
         $0.inzone.show(headset(charging: false, percent: nil, volume: nil))
         $0.open = [.devices, .device("MX Master 3S")]
     },
@@ -149,7 +149,8 @@ extension InzoneDriver {
 /// What every scenario starts from. Sets everything that the panel shows, so that nothing depends on this Mac or its settings.
 @MainActor func usualModel() -> Model {
     let settings = Settings()
-    let model = Model(wheel: WheelFeature(settings: settings), devices: DeviceCenter(drivers: DeviceCenter(settings: settings).drivers + [MadeUpDriver()]),
+    let logitech = LogitechDriver(settings: settings, receiver: FakeReceiver(), bluetooth: FakeBluetoothMouse())
+    let model = Model(wheel: WheelFeature(settings: settings), devices: DeviceCenter(drivers: [logitech, BluetoothBatteryDriver(), InzoneDriver(), MadeUpDriver()]),
                       awake: AwakeFeature(settings: settings), fans: FanFeature(settings: settings), readings: ReadingsFeature(settings: settings),
                       login: LoginFeature(), topApps: TopApps(), network: NetworkWatch())
     model.readings.now = Readings(cpu: 52, watts: 8.4, fans: [2321, 2298], memoryUsed: 23.1, memoryTotal: 36, memoryCompressed: 2.1, swapUsed: 0.24, pressure: .normal,
@@ -158,7 +159,7 @@ extension InzoneDriver {
     fans(model, .automatic)
     model.awake.time = .forever
     model.wheel.isOn = true
-    model.logitech.thumbOn = true
+    model.logitech.features = [ThumbButton()]
     model.wheel.linesPerTick = 3
     model.readings.shown = Set(BarPart.allCases)
     model.login.isOn = false

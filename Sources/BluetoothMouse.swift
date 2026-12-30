@@ -6,6 +6,7 @@ import os
 protocol BluetoothMouseLink: AnyObject {
     var state: BluetoothMouse.State { get }
     /// Nil when there is no mouse.
+    var model: MouseModel? { get }
     var product: Device.Product? { get }
     var onChange: (BluetoothMouse.State) -> Void { get set }
     var onReport: ([UInt8]) -> Void { get set }
@@ -14,7 +15,7 @@ protocol BluetoothMouseLink: AnyObject {
     func send(_ bytes: [UInt8])
 }
 
-/// The control channel of an MX Master that is connected by Bluetooth, for its thumb button.
+/// The control channel of a mouse that is connected by Bluetooth, if it is one of `MouseModel.all`. Any other mouse is left alone.
 ///
 /// There, the channel is part of the same device as movement and clicks, so macOS wants the Input Monitoring permission.
 /// Only the control messages are asked for. Movement and clicks never reach this app, and don't wake it either.
@@ -24,12 +25,12 @@ final class BluetoothMouse: BluetoothMouseLink {
 
     /// How a mouse is addressed when there is no receiver in between.
     nonisolated static let slot: UInt8 = 0xFF
-    nonisolated static func hasThumbButton(_ name: String) -> Bool { name.hasPrefix("MX Master") }
 
     private(set) var state = State.none { didSet { if state != oldValue { onChange(state) } } }
     var onChange: (State) -> Void = { _ in }
     var onReport: ([UInt8]) -> Void = { _ in }
 
+    private(set) var model: MouseModel?
     var product: Device.Product? {
         func number(_ key: String) -> Int? { device.flatMap { IOHIDDeviceGetProperty($0, key as CFString) as? Int } }
         guard let maker = number(kIOHIDVendorIDKey), let product = number(kIOHIDProductIDKey) else { return nil }
@@ -65,7 +66,7 @@ final class BluetoothMouse: BluetoothMouseLink {
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
     }
 
-    /// Opens or closes the channel. Call again to try once more, such as after the permission has been given.
+    /// Opens or closes the channel: on while any feature needs it. Call again to try once more, such as after the permission has been given.
     func use(_ on: Bool) {
         wanted = on
         guard let device else { return }
@@ -104,8 +105,10 @@ final class BluetoothMouse: BluetoothMouseLink {
     }
 
     private func connected(_ new: IOHIDDevice) {
-        guard device == nil, let name = IOHIDDeviceGetProperty(new, kIOHIDProductKey as CFString) as? String, Self.hasThumbButton(name) else { return }
+        guard device == nil, let name = IOHIDDeviceGetProperty(new, kIOHIDProductKey as CFString) as? String,
+              let model = MouseModel.all.model(of: name) else { return }
         device = new
+        self.model = model
         state = .off
         use(wanted)
     }
@@ -114,6 +117,7 @@ final class BluetoothMouse: BluetoothMouseLink {
         guard device === old else { return }
         close(old)
         device = nil
+        model = nil
         state = .none
     }
 
@@ -125,7 +129,7 @@ final class BluetoothMouse: BluetoothMouseLink {
 
         // The one element that holds a whole control message, coming in.
         let elements = IOHIDDeviceCopyMatchingElements(device, [kIOHIDElementUsagePageKey: 0xFF43] as CFDictionary, 0) as? [IOHIDElement] ?? []
-        guard let messages = elements.first(where: { IOHIDElementGetType($0).rawValue <= kIOHIDElementTypeInput_ScanCodes.rawValue && IOHIDElementGetReportCount($0) == 19 }),
+        guard let messages = elements.first(where: { IOHIDElementGetType($0).rawValue <= kIOHIDElementTypeInput_ScanCodes.rawValue && IOHIDElementGetReportCount($0) == HIDPP.longLength - 1 }),
               let queue = IOHIDQueueCreate(kCFAllocatorDefault, device, 16, IOOptionBits(kIOHIDQueueOptionsTypeEnqueueAll)) else {
             IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
             return failed("no control channel among \(elements.count) elements")
@@ -145,10 +149,8 @@ final class BluetoothMouse: BluetoothMouseLink {
     private func read() {
         while let queue, let value = IOHIDQueueCopyNextValueWithTimeout(queue, 0) {
             let length = IOHIDValueGetLength(value)
-            guard length == 19 else { log.notice("odd message of \(length) bytes"); continue }
-            // Put back the start, which macOS leaves out. Some mice call themselves 0 here.
-            var report = [0x11] + UnsafeBufferPointer(start: IOHIDValueGetBytePtr(value), count: length)
-            report[1] = Self.slot
+            guard length == HIDPP.longLength - 1 else { log.notice("odd message of \(length) bytes"); continue }
+            let report = HIDPP.restored(UnsafeBufferPointer(start: IOHIDValueGetBytePtr(value), count: length), slot: Self.slot)
             if outbox.isWaiting {
                 note("heard", report)
                 perform(outbox.heard(report))

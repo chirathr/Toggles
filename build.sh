@@ -17,7 +17,7 @@ run_tests() {  # name, then the files it tests
     { $swift "${@:2}" "Tests/$1/main.swift" -o "build/$1-tests" && "build/$1-tests" } > "build/$1.log" 2>&1 &
     pids+=($!)
 }
-for part in Flip Button Mice Awake Headset; do run_tests $part "Sources/$part.swift"; done
+for part in Flip Awake Headset; do run_tests $part "Sources/$part.swift"; done
 run_tests Accessories Sources/{Accessories,Device}.swift
 run_tests Usage Sources/AppUsage.swift Activity/UsageCounter.swift
 run_tests Network Sources/NetworkReadings.swift
@@ -25,7 +25,10 @@ run_tests StayActive Sources/{StayActive,Permission,Timers}.swift
 run_tests Settings Sources/{Settings,Awake}.swift
 run_tests Visibility Sources/Visibility.swift
 run_tests Permission Sources/Permission.swift
-run_tests Outbox Sources/{Outbox,Button}.swift
+run_tests Mice Sources/{Mice,HIDPP}.swift
+feature=(Sources/{Button,MouseFeature,HIDPP,Device,Settings,Awake}.swift)
+run_tests Button $feature
+run_tests Outbox Sources/Outbox.swift $feature
 run_tests Readings Sources/{Readings,SensorMessage}.swift
 run_tests Fans Sources/{SensorMessage,SensorChip}.swift Fans/Helper/{FanControl,FanWriter}.swift
 run_tests Setup Fans/Setup/Steps.swift

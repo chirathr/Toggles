@@ -91,7 +91,7 @@ func finish() -> Never {
 @MainActor final class FakeBluetoothMouse: BluetoothMouseLink {
     var state = BluetoothMouse.State.none { didSet { if state != oldValue { onChange(state) } } }
     var onChange: (BluetoothMouse.State) -> Void = { _ in }, onReport: ([UInt8]) -> Void = { _ in }
-    var product: Device.Product?
+    var model = MouseModel.all.first, product: Device.Product?
     var starts = 0, uses: [Bool] = [], sent: [[UInt8]] = []
     func start() { starts += 1 }
     func use(_ on: Bool) { uses.append(on) }

@@ -183,8 +183,11 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | File in `Sources` | What it does |
 |---|---|
 | `Flip.swift` | Reverses one scroll event (tested) |
-| `Button.swift` | Thumb button messages (tested) |
-| `Mice.swift` | Names, batteries and connections of mice on the receiver (tested) |
+| `HIDPP.swift` | Builds and reads all messages to and from Logitech mice (tested) |
+| `Mice.swift` | Names, batteries and connections of mice on the receiver. Only asks (tested) |
+| `MouseModel.swift` | The table of Logitech mice that can be changed, and their features (tested) |
+| `MouseFeature.swift` | What such a feature has to do, and how it finds its place on a mouse (tested) |
+| `Button.swift` | The first feature: the thumb button (tested) |
 | `Device.swift` | What the panel shows about any device: its battery, controls and problem (tested) |
 | `DeviceCenter.swift` | Joins the devices of all drivers into one list, and says what a driver has to do (tested) |
 | `LogitechDriver.swift`, `BluetoothBatteryDriver.swift`, `InzoneDriver.swift` | One family of devices each (tested) |
@@ -196,7 +199,7 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Sensors.swift` | Reads temperature, power, fans, memory and the Mac's battery |
 | `Wheel.swift` | Gets scroll events from macOS. The only part that uses the permission |
 | `Receiver.swift` | Talks to the USB receiver |
-| `BluetoothMouse.swift` | Talks to an MX Master over Bluetooth |
+| `BluetoothMouse.swift` | Talks to a mouse from that table over Bluetooth |
 | `Headset.swift` | What an INZONE headset says about its battery and volume (tested) |
 | `HeadsetLink.swift` | Talks to the headset's USB dongle |
 | `Outbox.swift` | Sends messages over Bluetooth one at a time, and again if needed (tested) |
@@ -246,6 +249,20 @@ A family of devices is one new driver, and one line for it. The panel shows what
 
 A new control on a device that is already known needs only steps 3, 5 and 6, in its own driver. If it has to be remembered, add it
 to `Settings.swift` as well.
+
+### Adding a feature to a Logitech mouse
+
+1. **Find it** in Logitech's HID++ documentation: the number of the feature, and its functions.
+2. **Take two tags** in `HIDPP.swift`, by renaming free ones. They tell the replies apart.
+3. **Write `Sources/<Name>.swift`**, with a struct that is a `MouseFeature`. `Button.swift` is an example. `MouseLookup` finds the feature
+   on each mouse, and says when a mouse has to be set up again.
+   - Use `HIDPP.ask` for what only reads, and `HIDPP.change` for the rest.
+   - `release` has to put back everything that it has changed.
+4. **Add it to the table** in `MouseModel.swift`, for each model that has it. No other mouse is ever sent its messages.
+5. **If it has to be remembered**, add it to `Settings.swift`.
+6. **Test it** as in `Tests/Button`. `Tests/Devices` already checks that no two features share a tag.
+
+The driver and the panel need no change, on the receiver or over Bluetooth.
 
 ## Adding a feature
 
