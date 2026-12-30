@@ -3,7 +3,7 @@
 One small menu bar app for macOS, instead of several. It looks after your mouse, headphones, battery and fans, and uses
 almost nothing while its panel is closed. No network access, no updater, no third-party code.
 
-<img src="docs/panel.png" width="800" alt="The panel closed, with Devices open, and with the details of the Mac in dark mode">
+<img src="docs/toggles.jpg" alt="Toggles: its panel in light mode with Devices open, and in dark mode with the details of the Mac and Network open">
 
 ## What it does
 
