@@ -9,6 +9,9 @@ A small menu bar app with a few switches for macOS, mostly for Logitech mice. No
 - **Shows which mice are connected** and their battery levels
 - **Keeps the Mac awake** when you ask it to, for a set time or until you turn it off
 
+- **Shows the Mac's battery, hottest CPU core and power use** in the menu bar, each of which can be hidden
+- **Shows fans, memory and battery health** in the panel
+
 ## Install
 
     ./install.sh
@@ -17,7 +20,7 @@ This tests, builds, installs and opens the app. Then, for the wheel only:
 
 1. System Settings → Privacy & Security → **System & App Protection Override** (called Accessibility before
    macOS 27) → **+** → Toggles. Choose **Override System Protections**, not individual apps.
-2. It starts within a few seconds. If the panel still says it needs permission, quit and reopen the app.
+2. It starts within about 15 seconds, or as soon as you open the panel. If the panel still says it needs permission, quit and reopen the app.
 
 Quit anything else that reverses scrolling, because two of them cancel each other out. The thumb button and battery
 levels need no permission.
@@ -52,18 +55,31 @@ turns on while this is active.
 - Closing a MacBook's lid still puts it to sleep.
 - It is always off when the app opens, and macOS cancels it if the app quits. It needs no permission.
 
+## Readings
+
+- **It idles when it can.** With the panel open, readings update every second. With it closed, only the numbers in the
+  menu bar are read, about every 10 seconds. macOS announces battery changes, so the battery is never polled. With the
+  screen off, or no numbers in the menu bar, the readings stop.
+- **CPU temperature** is the hottest of the efficiency and performance cores. The sensor names in `Sensors.swift` are for
+  an M3 Pro and aren't documented by Apple. Other chips may show "–" until theirs are added.
+- **Memory** is the same sum as Memory Used in Activity Monitor.
+- **Battery health** can differ by a percent or two from System Settings, which uses its own calculation.
+- **Fans** are only shown. Controlling them would need a helper with administrator access.
+
 ## Security
 
 The permission is broad, and macOS has no narrower one for changing scroll events. So the app is limited in other ways:
 
 - **Scroll events only.** That is all it asks macOS for, so keys and clicks are never delivered to it.
-- **Sandboxed.** macOS blocks network access and your files. The only exception is USB devices.
+- **Sandboxed.** macOS blocks network access and your files. The only exceptions are USB devices and
+  the Mac's sensor chip.
 - **Only the receiver's control channel is opened.** It carries no typing, movement or normal clicks.
+- **The sensor chip is only read.** The code has no way to build a write message.
 - **Hardened runtime.** Other programs can't inject code into it.
 - **Signed ad hoc.** macOS recognises the app by its code hash, so a changed copy doesn't inherit the permission, and
   there is no signing key to steal.
 - **It stores only its own settings**: what is on, the tick size, and how long to stay awake, and
-  whether and where the cup is shown.
+  what is in the menu bar.
 - `build.sh` refuses to produce an app that has unexpected entitlements, non-Apple libraries, or calls to a list of
   sensitive functions. That list is a safety net against mistakes, not a proof.
 
@@ -75,10 +91,12 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Button.swift` | Thumb button messages (tested) |
 | `Mice.swift` | Names, batteries and connections (tested) |
 | `Awake.swift` | Keeps the Mac awake (tested) |
-| `Cup.swift` | The cup in the menu bar |
+| `Readings.swift` | What the sensors said, and how to show it (tested) |
+| `Sensors.swift` | Reads temperature, power, fans, memory and battery |
 | `Wheel.swift` | Gets scroll events from macOS. The only part that uses the permission |
 | `Receiver.swift` | Talks to the USB receiver |
 | `Model.swift` | Settings, and connecting the parts |
-| `Panel.swift`, `Icon.swift`, `main.swift` | The menu bar panel and icon |
+| `MenuBar.swift`, `Icon.swift` | The menu bar items and their pictures |
+| `Panel.swift`, `main.swift` | The panel, and starting up |
 
 `Icon/make.swift` draws the app icon, `Icon/Toggles.icns`.

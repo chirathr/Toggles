@@ -1,22 +1,22 @@
-// Toggles: a menu bar panel of small switches. Reverses the mouse wheel, gives the MX Master's thumb button a job, shows mouse batteries,
-// and can keep the Mac awake.
-// Sandboxed: no network and no access to files. Its only exception is USB devices, for the mouse receiver.
+// Toggles: a menu bar panel of small switches and readings. Reverses the mouse wheel, gives the MX Master's thumb
+// button a job, keeps the Mac awake, and shows batteries, temperature, power, fans and memory.
+// Sandboxed: no network and no access to files. Its only exceptions are USB devices, for the mouse receiver, and the
+// Mac's sensor chip, which it only reads.
 
-import SwiftUI
+import AppKit
 
-struct TogglesApp: App {
-    @StateObject private var model: Model
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let model = Model()
+    private var menuBar: MenuBar?
 
-    init() {
-        let model = Model()
+    func applicationDidFinishLaunching(_ notification: Notification) {
         model.start()
-        _model = StateObject(wrappedValue: model)
-    }
-
-    var body: some Scene {
-        MenuBarExtra { Panel(model: model) } label: { Image(nsImage: model.awakeOn ? Icon.awake : Icon.normal) }
-            .menuBarExtraStyle(.window)
+        menuBar = MenuBar(model: model)
     }
 }
 
-TogglesApp.main()
+let app = NSApplication.shared
+let delegate = MainActor.assumeIsolated { AppDelegate() }
+app.delegate = delegate
+app.run()

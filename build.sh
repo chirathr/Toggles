@@ -10,7 +10,7 @@ fail() { print -u2 "REFUSED: $1"; rm -rf "$app"; exit 1 }
 
 print "Testing..."
 pids=()
-for part in Flip Button Mice Awake; do
+for part in Flip Button Mice Awake Readings; do
     { xcrun swiftc -O -warnings-as-errors "Sources/$part.swift" "Tests/$part/main.swift" -o "build/$part-tests" && "build/$part-tests" } > "build/$part.log" 2>&1 &
     pids+=($!)
 done
@@ -32,7 +32,7 @@ codesign --force --sign - --options runtime --entitlements Toggles.entitlements 
 codesign --verify --strict "$app" || fail "bad signature"
 codesign -dv "$app" 2>&1 | grep -q 'flags=.*runtime' || fail "hardened runtime is off"
 ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -convert json -o - - | tr -d '{}' | tr ',' '\n' | sort | paste -sd, -)
-[[ $ents == '"com.apple.security.app-sandbox":true,"com.apple.security.device.usb":true' ]] || fail "unexpected entitlements: $ents"
+[[ $ents == '"com.apple.security.app-sandbox":true,"com.apple.security.device.usb":true,"com.apple.security.temporary-exception.iokit-user-client-class":["AppleSMCClient"]' ]] || fail "unexpected entitlements: $ents"
 otool -L "$bin" | tail -n +2 | awk '{print $1}' | grep -vE '^(/System/Library/Frameworks|/usr/lib)/' && fail "links to a non-Apple library"
 nm -u "$bin" | grep -E '_(socket|connect|getaddrinfo|system|popen|posix_spawn|execv|dlopen|CGEventPost|AXUIElement|CGWindowList|CGDisplay)|NSURLSession|NSTask|NSPasteboard|Sec(Item|Keychain)' && fail "uses something it shouldn't"
 

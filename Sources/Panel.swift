@@ -5,6 +5,14 @@ struct Panel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            heading("This Mac")
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                GridRow { reading("thermometer.medium", "Hottest CPU", model.readings.cpuText.map { $0 + "C" }); reading("bolt", "Power use", model.readings.wattsText) }
+                GridRow { reading("fan", "Fans", model.readings.fansText); reading("memorychip", "Memory", model.readings.memoryText) }
+            }
+            if let battery = model.readings.battery { batteryRow(battery) }
+
+            Divider()
             heading("Mice")
             if model.mice.known.isEmpty {
                 Text("No mouse found on a Logitech Bolt receiver. Move the mouse to wake it.")
@@ -46,8 +54,12 @@ struct Panel: View {
             .controlSize(.small)
             .fixedSize()
             .padding(.leading, 30)
-            row("menubar.rectangle", "Cup in menu bar", "One click to stay awake") {
-                Toggle("Cup in menu bar", isOn: Binding(get: { model.cupShown }, set: { model.setCup(shown: $0) }))
+
+            Divider()
+            heading("Show in menu bar")
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow { barSwitch(.cup); barSwitch(.battery) }
+                GridRow { barSwitch(.cpu); barSwitch(.power) }
             }
 
             Divider()
@@ -65,7 +77,6 @@ struct Panel: View {
         }
         .padding(14)
         .frame(width: 300)
-        .onAppear { model.panelOpened() }
     }
 
     private var tickSize: String {
@@ -74,6 +85,36 @@ struct Panel: View {
         case 1: "Tick size: 1 line"
         default: "Tick size: \(model.linesPerTick) lines"
         }
+    }
+
+    private func reading(_ icon: String, _ title: String, _ value: String?) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).frame(width: 20).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(value ?? "–").monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                Text(title).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func batteryRow(_ battery: MacBattery) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: batterySymbol(percent: battery.percent, charging: battery.charging)).frame(width: 20)
+                .foregroundStyle(battery.isLow ? Color.red : .secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(battery.percent)% · \(battery.state)").monospacedDigit()
+                if let details = battery.details { Text(details).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func barSwitch(_ part: BarPart) -> some View {
+        Toggle(part.label, isOn: Binding(get: { model.shown.contains(part) }, set: { model.set(part, shown: $0) }))
+            .toggleStyle(.checkbox)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func heading(_ text: String) -> some View {
@@ -113,23 +154,12 @@ struct MouseRow: View {
             if let percent = mouse.percent {
                 HStack(spacing: 4) {
                     Text("\(percent)%").monospacedDigit()
-                    Image(systemName: symbol(percent))
+                    Image(systemName: batterySymbol(percent: percent, charging: mouse.charging))
                 }
                 .foregroundStyle(percent <= 20 && !mouse.charging ? Color.red : .primary)
             }
         }
         .opacity(mouse.connected ? 1 : 0.6)
         .accessibilityElement(children: .combine)
-    }
-
-    private func symbol(_ percent: Int) -> String {
-        if mouse.charging { return "battery.100percent.bolt" }
-        switch percent {
-        case ...12: return "battery.0percent"
-        case ...37: return "battery.25percent"
-        case ...62: return "battery.50percent"
-        case ...87: return "battery.75percent"
-        default: return "battery.100percent"
-        }
     }
 }

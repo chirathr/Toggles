@@ -12,7 +12,8 @@ final class Model: ObservableObject {
     @Published var awakeOn = false
     @Published var awakeTime: AwakeTime
     @Published var awakeUntil: Date?
-    @Published var cupShown: Bool
+    @Published var shown: Set<BarPart>
+    @Published var readings = Readings()
     @Published var startsAtLogin = false
     @Published var loginProblem: String?
 
@@ -23,18 +24,19 @@ final class Model: ObservableObject {
     private var permissionTimer: Timer?
     private let awake = Awake()
     private var awakeTimer: Timer?
-    private lazy var cup = Cup { [weak self] in
-        guard let self else { return }
-        self.setAwake(on: !self.awakeOn)
-    }
+    private let sensors = Sensors()
+    private var sensorTimer: Timer?
+    private var panelOpen = false
+    private var screenOff = false
 
     init() {
-        settings.register(defaults: ["wheelOn": true, "thumbOn": true, "linesPerTick": 3, "cupShown": true])
+        settings.register(defaults: ["wheelOn": true, "thumbOn": true, "linesPerTick": 3])
+        settings.register(defaults: Dictionary(uniqueKeysWithValues: BarPart.allCases.map { ($0.rawValue, true) }))
         wheelOn = settings.bool(forKey: "wheelOn")
         thumbOn = settings.bool(forKey: "thumbOn")
         linesPerTick = min(max(settings.integer(forKey: "linesPerTick"), 0), 10)
         awakeTime = AwakeTime(rawValue: settings.integer(forKey: "awakeMinutes")) ?? .forever
-        cupShown = settings.bool(forKey: "cupShown")
+        shown = Set(BarPart.allCases.filter { UserDefaults.standard.bool(forKey: $0.rawValue) })
     }
 
     /// Called once, when the app opens.
@@ -57,10 +59,14 @@ final class Model: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if let self, self.thumbOn { self.perform(self.button.release()) } }
         }
-        // The menu bar isn't ready for a second icon until the app has finished opening.
-        NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateCup() }
+        for (name, off) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.screen(off: off) }
+            }
         }
+        sensors.watchBattery { [weak self] in self?.readBattery() }
+        readBattery()
+        updateSensors()
         updateLogin()
     }
 
@@ -83,9 +89,10 @@ final class Model: ObservableObject {
         needsPermission = true
         guard permissionTimer == nil else { return }
         // Keep trying, so that it starts by itself once the permission is given.
-        permissionTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.startWheel() }
         }
+        permissionTimer?.tolerance = 5
     }
 
     private func permissionGranted() {
@@ -147,17 +154,6 @@ final class Model: ObservableObject {
         if awakeOn { setAwake(on: true) }  // count from now
     }
 
-    func setCup(shown: Bool) {
-        cupShown = shown
-        settings.set(shown, forKey: "cupShown")
-        updateCup()
-    }
-
-    private func updateCup() {
-        cup.show(cupShown)
-        cup.update(on: awakeOn, detail: awakeDetail)
-    }
-
     var awakeDetail: String {
         guard awakeOn else { return "Off" }
         guard let awakeUntil else { return "On until you turn it off" }
@@ -171,7 +167,6 @@ final class Model: ObservableObject {
     private func awakeChanged() {
         awakeOn = awake.isOn
         awakeUntil = awake.until
-        updateCup()
         awakeTimer?.invalidate()
         awakeTimer = nil
         guard let until = awake.until else { return }
@@ -182,12 +177,66 @@ final class Model: ObservableObject {
         awakeTimer = timer
     }
 
+    // MARK: Readings and menu bar
+
+    func set(_ part: BarPart, shown isShown: Bool) {
+        if isShown { shown.insert(part) } else { shown.remove(part) }
+        settings.set(isShown, forKey: part.rawValue)
+        updateSensors()
+        readBattery()
+    }
+
+    /// Every second while the panel is open. Otherwise every 10 seconds, and only for numbers in the menu bar.
+    /// With no such numbers, or the screen off, there is no timer at all.
+    private func updateSensors() {
+        sensorTimer?.invalidate()
+        sensorTimer = nil
+        guard !screenOff, panelOpen || !shown.isDisjoint(with: [.cpu, .power]) else { return }
+        readSensors()
+        let timer = Timer(timeInterval: panelOpen ? 1 : 10, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.readSensors() }
+        }
+        timer.tolerance = panelOpen ? 0.1 : 5  // lets macOS combine it with other work
+        RunLoop.main.add(timer, forMode: .common)
+        sensorTimer = timer
+    }
+
+    private func readSensors() {
+        var now = readings
+        if panelOpen {
+            now = sensors.readAll()
+        } else {
+            if shown.contains(.cpu) { now.cpu = sensors.cpu() }
+            if shown.contains(.power) { now.watts = sensors.watts() }
+        }
+        if now != readings { readings = now }
+    }
+
+    private func readBattery() {
+        guard panelOpen || shown.contains(.battery) else { return }
+        let now = sensors.battery()
+        if now != readings.battery { readings.battery = now }
+    }
+
+    private func screen(off: Bool) {
+        screenOff = off
+        updateSensors()
+    }
+
     // MARK: Panel and login
 
     func panelOpened() {
+        panelOpen = true
+        updateSensors()
+        if needsPermission { startWheel() }
         refreshMice()
         updateLogin()
         endAwakeIfOver()
+    }
+
+    func panelClosed() {
+        panelOpen = false
+        updateSensors()
     }
 
     func setStartsAtLogin(_ on: Bool) {
