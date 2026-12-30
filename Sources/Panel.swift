@@ -19,7 +19,7 @@ struct Panel: View {
             if model.wheelOn {
                 if model.needsPermission {
                     VStack(alignment: .leading, spacing: 6) {
-                        warning("Needs permission: Privacy & Security → System & App Protection Override → + → MouseMenu.")
+                        warning("Needs permission: Privacy & Security → System & App Protection Override → + → Toggles.")
                         Button("Open Privacy & Security") { model.openPrivacySettings() }.controlSize(.small)
                     }
                     .padding(.leading, 30)

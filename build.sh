@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Tests, builds and locks down build/MouseMenu.app. Installs nothing. To install as well, run ./install.sh.
+# Tests, builds and locks down build/Toggles.app. Installs nothing. To install as well, run ./install.sh.
 set -eu
 cd "${0:a:h}"
 rm -rf build
-app=build/MouseMenu.app
-bin=$app/Contents/MacOS/MouseMenu
+app=build/Toggles.app
+bin=$app/Contents/MacOS/Toggles
 mkdir -p "${bin:h}"
 fail() { print -u2 "REFUSED: $1"; rm -rf "$app"; exit 1 }
 
@@ -22,9 +22,11 @@ cat build/*.log
 print "Building..."
 xcrun swiftc -O -warnings-as-errors -target "$(uname -m)-apple-macos15.0" Sources/*.swift -o "$bin"
 cp Info.plist "$app/Contents/Info.plist"
+mkdir "$app/Contents/Resources"
+cp Icon/Toggles.icns "$app/Contents/Resources/"
 
 # Signed for this Mac only ("-"), with the hardened runtime (blocks code injection) and the sandbox.
-codesign --force --sign - --options runtime --entitlements MouseMenu.entitlements "$app"
+codesign --force --sign - --options runtime --entitlements Toggles.entitlements "$app"
 
 # Stop if the result has anything it shouldn't.
 codesign --verify --strict "$app" || fail "bad signature"

@@ -29,7 +29,7 @@ final class Awake {
         var id: IOPMAssertionID = 0
         guard IOPMAssertionCreateWithName(
             kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
-            "MouseMenu: Keep Mac awake" as CFString, &id) == kIOReturnSuccess else { return false }
+            "Toggles: Keep Mac awake" as CFString, &id) == kIOReturnSuccess else { return false }
         assertion = id
         until = time == .forever ? nil : now.addingTimeInterval(Double(time.rawValue) * 60)
         return true

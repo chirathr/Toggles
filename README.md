@@ -1,6 +1,6 @@
-# MouseMenu
+# Toggles
 
-A small menu bar app for Logitech mice on macOS. No updater, no network, no third-party code.
+A small menu bar app with a few switches for macOS, mostly for Logitech mice. No updater, no network, no third-party code.
 
 - **Reverses the mouse wheel** and leaves the trackpad alone
 - **Makes every tick scroll the same distance**, so different mice feel alike
@@ -16,7 +16,7 @@ A small menu bar app for Logitech mice on macOS. No updater, no network, no thir
 This tests, builds, installs and opens the app. Then, for the wheel only:
 
 1. System Settings → Privacy & Security → **System & App Protection Override** (called Accessibility before
-   macOS 27) → **+** → MouseMenu. Choose **Override System Protections**, not individual apps.
+   macOS 27) → **+** → Toggles. Choose **Override System Protections**, not individual apps.
 2. It starts within a few seconds. If the panel still says it needs permission, quit and reopen the app.
 
 Quit anything else that reverses scrolling, because two of them cancel each other out. The thumb button and battery
@@ -25,7 +25,7 @@ levels need no permission.
 **After changing the code**, run `./install.sh` and give the permission again. It covers one exact build. Installing
 unchanged code again keeps it.
 
-**To remove it:** turn off Start at login, quit, run `tccutil reset All local.mousemenu`, and delete the app.
+**To remove it:** turn off Start at login, quit, run `tccutil reset All local.toggles`, and delete the app.
 
 ## Good to know
 
@@ -42,7 +42,8 @@ unchanged code again keeps it.
 
 ## Keep Mac awake
 
-This stops the screen turning off and the Mac sleeping when idle. The menu bar icon becomes a cup while it is on.
+This stops the screen turning off and the Mac sleeping when idle. The lower switch in the menu bar icon
+turns on while this is active.
 
 - The screen won't lock by itself, so lock it with Ctrl+Cmd+Q when you step away.
 - Closing a MacBook's lid still puts it to sleep.
@@ -73,4 +74,6 @@ The permission is broad, and macOS has no narrower one for changing scroll event
 | `Wheel.swift` | Gets scroll events from macOS. The only part that uses the permission |
 | `Receiver.swift` | Talks to the USB receiver |
 | `Model.swift` | Settings, and connecting the parts |
-| `Panel.swift`, `main.swift` | The menu bar panel |
+| `Panel.swift`, `Icon.swift`, `main.swift` | The menu bar panel and icon |
+
+`Icon/make.swift` draws the app icon, `Icon/Toggles.icns`.
