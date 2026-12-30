@@ -102,10 +102,17 @@ struct Panel: View {
     private func batteryRow(_ battery: MacBattery) -> some View {
         HStack(spacing: 10) {
             Image(systemName: batterySymbol(percent: battery.percent, charging: battery.charging)).frame(width: 20)
-                .foregroundStyle(battery.isLow ? Color.red : .secondary)
+                .foregroundStyle(battery.isLow ? Color.red : .green)
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(battery.percent)% · \(battery.state)").monospacedDigit()
-                if let details = battery.details { Text(details).font(.caption).foregroundStyle(.secondary) }
+                Text(battery.source == .holding ? battery.state : "\(battery.percent)% · \(battery.state)").monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                if let details = battery.details { Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            if let charger = battery.charger {
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(charger).monospacedDigit()
+                    Text("Charger").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .accessibilityElement(children: .combine)

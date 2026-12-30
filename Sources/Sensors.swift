@@ -84,6 +84,7 @@ final class Sensors {
             if let original = value("B0DC"), original > 0, let current = value("B0NC") { battery.health = min(Int((current / original * 100).rounded()), 100) }
             battery.cycles = value("B0CT").map { Int($0) }
             battery.chargerWatts = (IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any])?[kIOPSPowerAdapterWattsKey] as? Int
+            if battery.pluggedIn { battery.chargerWattsNow = value("PDTR") }
             return battery
         }
         return nil

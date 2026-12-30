@@ -3,9 +3,6 @@ import AppKit
 /// Pictures for the menu bar. The main one is two switches; the lower one is on while the Mac is being kept awake.
 @MainActor
 enum Icon {
-    static let normal = make(awake: false)
-    static let awake = make(awake: true)
-
     private static let fullCup = drawCup(full: true), emptyCup = drawCup(full: false)
     static func cup(full: Bool) -> NSImage { full ? fullCup : emptyCup }
 
@@ -15,52 +12,105 @@ enum Icon {
         return image
     }
 
-    /// One line, or two small ones. `widest` keeps the width steady as the numbers change.
-    static func text(_ rows: [String], widest: String = "", color: NSColor? = nil) -> NSImage {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: rows.count > 1 ? 9 : 12, weight: rows.count > 1 ? .medium : .regular)
-        let style: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color ?? .black]
-        let width = (rows + [widest]).map { ($0 as NSString).size(withAttributes: style).width }.max() ?? 0
+    // MARK: The main item: battery, readings and switches in one picture
+
+    /// Part of the picture. It is 22 points high, and `draw` gets its left edge.
+    struct Piece {
+        let width: CGFloat
+        let draw: (CGFloat) -> Void
+    }
+
+    /// Black or white, to suit the menu bar. It is worked out when drawing.
+    private nonisolated static var ink: NSColor { .labelColor }
+
+    static func joined(_ pieces: [Piece], gap: CGFloat = 9) -> NSImage {
+        let width = pieces.map(\.width).reduce(0, +) + gap * CGFloat(max(pieces.count - 1, 0))
         let image = NSImage(size: NSSize(width: ceil(width), height: 22), flipped: false) { _ in
-            for (index, row) in rows.enumerated() {
-                let height = (row as NSString).size(withAttributes: style).height
-                let middle: CGFloat = rows.count == 1 ? 11 : index == 0 ? 16 : 6
-                (row as NSString).draw(at: NSPoint(x: 0, y: middle - height / 2), withAttributes: style)
+            var x: CGFloat = 0
+            for piece in pieces {
+                piece.draw(x)
+                x += piece.width + gap
             }
             return true
         }
-        image.isTemplate = color == nil
+        image.cacheMode = .never  // the menu bar can be light on one screen and dark on another
         return image
     }
 
-    /// The percentage, the time when there is one, and a battery. Red when low.
-    static func battery(_ battery: MacBattery) -> NSImage {
-        let color: NSColor? = battery.isLow ? .systemRed : nil
-        let words = text(["\(battery.percent)%", battery.time].compactMap { $0 }, color: color)
-        let settings = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular).applying(.init(paletteColors: [color ?? .black]))
-        let picture = NSImage(systemSymbolName: batterySymbol(percent: battery.percent, charging: battery.charging), accessibilityDescription: nil)?
-            .withSymbolConfiguration(settings) ?? NSImage()
-        let image = NSImage(size: NSSize(width: words.size.width + 4 + picture.size.width, height: 22), flipped: false) { _ in
-            words.draw(at: .zero, from: .zero, operation: .sourceOver, fraction: 1)
-            picture.draw(at: NSPoint(x: words.size.width + 4, y: 11 - picture.size.height / 2), from: .zero, operation: .sourceOver, fraction: 1)
-            return true
+    static func switches(awake: Bool) -> Piece {
+        Piece(width: 16) { x in
+            moved(x - 1, 2) {
+                drawSwitch(y: 9.8, on: true)
+                drawSwitch(y: 1.2, on: awake)
+            }
         }
-        image.isTemplate = color == nil
-        return image
     }
 
-    private static func make(awake: Bool) -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            drawSwitch(y: 9.8, on: true)
-            drawSwitch(y: 1.2, on: awake)
-            return true
+    /// One line, or two small ones.
+    static func text(_ rows: [String]) -> Piece {
+        let small = rows.count > 1
+        let font = NSFont.monospacedDigitSystemFont(ofSize: small ? 9 : 12, weight: small ? .medium : .regular)
+        let sizes = rows.map { ($0 as NSString).size(withAttributes: [.font: font]) }
+        let width = ceil(sizes.map(\.width).max() ?? 0)
+        return Piece(width: width) { x in
+            for (index, row) in rows.enumerated() {
+                let middle: CGFloat = small ? (index == 0 ? 16 : 6) : 11
+                (row as NSString).draw(at: NSPoint(x: x + (width - sizes[index].width) / 2, y: middle - sizes[index].height / 2),
+                                       withAttributes: [.font: font, .foregroundColor: ink])
+            }
         }
-        image.isTemplate = true  // macOS colours it to suit the menu bar
-        image.accessibilityDescription = awake ? "Toggles, keeping the Mac awake" : "Toggles"
-        return image
+    }
+
+    /// The percentage, the time when there is one, and a battery that is green, or red when low.
+    /// A bolt means charging, and a plug means plugged in but holding.
+    static func battery(_ battery: MacBattery) -> Piece {
+        let words = text(["\(battery.percent)%", battery.time].compactMap { $0 })
+        let symbol: String? = switch battery.source {
+        case .battery: nil
+        case .charging: "bolt.fill"
+        case .holding: "powerplug.portrait.fill"
+        }
+        return Piece(width: words.width + 4 + 26) { x in
+            words.draw(x)
+            moved(x + words.width + 4, 5) { drawBattery(battery.percent, low: battery.isLow, symbol: symbol) }
+        }
+    }
+
+    /// 26 x 12 points.
+    private nonisolated static func drawBattery(_ percent: Int, low: Bool, symbol: String?) {
+        let context = NSGraphicsContext.current!.cgContext
+        context.beginTransparencyLayer(auxiliaryInfo: nil)  // so that the gap around the symbol cuts only the battery
+        ink.withAlphaComponent(0.55).set()
+        let outline = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 22.5, height: 11), xRadius: 3.5, yRadius: 3.5)
+        outline.lineWidth = 1
+        outline.stroke()
+        NSBezierPath(roundedRect: NSRect(x: 24.2, y: 4, width: 1.6, height: 4), xRadius: 0.8, yRadius: 0.8).fill()
+        (low ? NSColor.systemRed : .systemGreen).set()
+        let level = max(19.5 * CGFloat(min(max(percent, 0), 100)) / 100, 2)
+        NSBezierPath(roundedRect: NSRect(x: 2, y: 2, width: level, height: 8), xRadius: min(2, level / 2), yRadius: 2).fill()
+
+        let look = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .bold).applying(.init(paletteColors: [ink]))
+        if let symbol, let picture = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(look) {
+            let place = NSPoint(x: 11.75 - picture.size.width / 2, y: 6 - picture.size.height / 2)
+            for angle in stride(from: 0.0, to: 2 * .pi, by: .pi / 6) {
+                picture.draw(at: NSPoint(x: place.x + 1.3 * cos(angle), y: place.y + 1.3 * sin(angle)), from: .zero, operation: .destinationOut, fraction: 1)
+            }
+            for _ in 1...2 { picture.draw(at: place, from: .zero, operation: .sourceOver, fraction: 1) }  // twice, to stand out
+        }
+        context.endTransparencyLayer()
+    }
+
+    private nonisolated static func moved(_ x: CGFloat, _ y: CGFloat, _ draw: () -> Void) {
+        NSGraphicsContext.saveGraphicsState()
+        let transform = NSAffineTransform()
+        transform.translateX(by: x, yBy: y)
+        transform.concat()
+        draw()
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private nonisolated static func drawSwitch(y: CGFloat, on: Bool) {
-        NSColor.black.set()
+        ink.set()
         if on {
             let shape = NSBezierPath(roundedRect: NSRect(x: 1.2, y: y, width: 15.6, height: 7), xRadius: 3.5, yRadius: 3.5)
             shape.appendOval(in: NSRect(x: 11.1, y: y + 1.3, width: 4.4, height: 4.4))  // a hole for the knob

@@ -60,6 +60,11 @@ turns on while this is active.
 - **It idles when it can.** With the panel open, readings update every second. With it closed, only the numbers in the
   menu bar are read, about every 10 seconds. macOS announces battery changes, so the battery is never polled. With the
   screen off, or no numbers in the menu bar, the readings stop.
+- **The battery** in the menu bar is green, or red at 20% and below. A bolt means charging, with the time until full.
+  A plug means plugged in but holding, such as at an 80% limit. On battery, it shows the time left.
+- **Charger** in the panel is what it is giving now, out of the most it can give.
+- **One wide item.** The battery and readings share one menu bar item with the Toggles icon, because macOS puts wide gaps
+  between separate items.
 - **CPU temperature** is the hottest of the efficiency and performance cores. The sensor names in `Sensors.swift` are for
   an M3 Pro and aren't documented by Apple. Other chips may show "–" until theirs are added.
 - **Memory** is the same sum as Memory Used in Activity Monitor.

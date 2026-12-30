@@ -14,7 +14,7 @@ struct Readings: Equatable {
 
     var cpuText: String? { cpu.map { "\(Int($0.rounded()))°" } }
     var wattsText: String? {
-        watts.flatMap { $0 >= 0 && $0 < 1000 ? ($0 < 99.95 ? String(format: "%.1f W", $0) : "\(Int($0.rounded())) W") : nil }
+        watts.flatMap { $0 >= 0 && $0 < 1000 ? ($0 < 99.95 ? String(format: "%.1fW", $0) : "\(Int($0.rounded()))W") : nil }
     }
     var fansText: String? {
         if fans.isEmpty { return nil }
@@ -31,7 +31,12 @@ struct MacBattery: Hashable {
     var minutesLeft: Int?  // until empty, or until full while charging. nil while macOS is still working it out
     var health: Int?       // percent of the original capacity
     var cycles: Int?
-    var chargerWatts: Int?
+    var chargerWatts: Int?      // the most it can give
+    var chargerWattsNow: Double?  // what it is giving
+
+    /// Decides the symbol on the battery.
+    enum Source { case battery, charging, holding }
+    var source: Source { charging ? .charging : pluggedIn ? .holding : .battery }
 
     var isLow: Bool { percent <= 20 && !charging }
 
@@ -42,11 +47,20 @@ struct MacBattery: Hashable {
     }
     var state: String {
         if charging { return time.map { "Charging, full in \($0)" } ?? "Charging" }
-        if pluggedIn { return percent >= 100 ? "Full" : "Plugged in, not charging" }
+        if pluggedIn { return percent >= 100 ? "Full" : "Holding at \(percent)%" }
         return time.map { "\($0) left" } ?? "On battery"
     }
+    var charger: String? {
+        guard pluggedIn else { return nil }
+        switch (chargerWattsNow, chargerWatts) {
+        case let (now?, most?): return String(format: "%.1f of %dW", max(now, 0), most)
+        case let (now?, nil): return String(format: "%.1fW", max(now, 0))
+        case let (nil, most?): return "\(most)W"
+        default: return nil
+        }
+    }
     var details: String? {
-        let parts = [health.map { "Health about \($0)%" }, cycles.map { "\($0) cycles" }, chargerWatts.map { "\($0) W charger" }].compactMap { $0 }
+        let parts = [health.map { "\($0)% health" }, cycles.map { "\($0) cycles" }].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

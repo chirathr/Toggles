@@ -16,14 +16,14 @@ enum BarPart: String, CaseIterable, Identifiable {
     }
 }
 
-/// The icons in the menu bar. The cup is a one-click switch, and the others open the panel.
+/// The icons in the menu bar. The cup is a one-click switch, and the main item opens the panel.
 @MainActor
 final class MenuBar: NSObject, NSPopoverDelegate {
-    enum Item: String { case toggles = "Toggles", cup = "Cup", sensors = "Sensors", battery = "Battery" }
+    enum Item: String { case toggles = "Toggles", cup = "Cup" }
 
     private(set) var items: [Item: NSStatusItem] = [:]
     let popover = NSPopover()
-    private var pictures: [Item: (content: AnyHashable, image: NSImage)] = [:]
+    private var last: (content: [AnyHashable], image: NSImage)?
     private let model: Model
     private var changes: AnyCancellable?
 
@@ -39,19 +39,22 @@ final class MenuBar: NSObject, NSPopoverDelegate {
 
     func update() {
         let readings = model.readings
-        set(.toggles, image: model.awakeOn ? Icon.awake : Icon.normal, tip: "Toggles")
-        set(.cup, image: model.shown.contains(.cup) ? Icon.cup(full: model.awakeOn) : nil, tip: "Keep Mac awake: \(model.awakeDetail)")
-        let rows = [model.shown.contains(.cpu) ? readings.cpuText ?? "–" : nil, model.shown.contains(.power) ? readings.wattsText ?? "–" : nil].compactMap { $0 }
-        set(.sensors, image: rows.isEmpty ? nil : drawn(.sensors, rows) { Icon.text(rows, widest: model.shown.contains(.power) ? "88.8 W" : "88°") }, tip: "Hottest CPU core and total power use")
         let battery = model.shown.contains(.battery) ? readings.battery : nil
-        set(.battery, image: battery.map { battery in drawn(.battery, battery) { Icon.battery(battery) } }, tip: battery.map { "Battery \($0.percent)%. \($0.state)" } ?? "")
+        let rows = [model.shown.contains(.cpu) ? readings.cpuText ?? "–" : nil, model.shown.contains(.power) ? readings.wattsText ?? "–" : nil].compactMap { $0 }
+
+        // Everything that opens the panel is one item, because macOS puts wide gaps between items.
+        let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, model.awakeOn]
+        set(.toggles, image: drawn(content) {
+            Icon.joined([battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows), Icon.switches(awake: model.awakeOn)].compactMap { $0 })
+        }, tip: battery.map { "Toggles. Battery \($0.percent)%. \($0.state)" } ?? "Toggles")
+        set(.cup, image: model.shown.contains(.cup) ? Icon.cup(full: model.awakeOn) : nil, tip: "Keep Mac awake: \(model.awakeDetail)")
     }
 
     /// Draws again only when the content has changed.
-    private func drawn(_ name: Item, _ content: some Hashable, _ draw: () -> NSImage) -> NSImage {
-        if let last = pictures[name], last.content == AnyHashable(content) { return last.image }
+    private func drawn(_ content: [AnyHashable], _ draw: () -> NSImage) -> NSImage {
+        if let last, last.content == content { return last.image }
         let image = draw()
-        pictures[name] = (AnyHashable(content), image)
+        last = (content, image)
         return image
     }
 
