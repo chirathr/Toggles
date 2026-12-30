@@ -85,7 +85,11 @@ func finish() -> Never {
         hear([0x11, slot, 0, 0x0B, 9])
     }
     /// Whether the last message about the button says that its presses come to us, or go back to normal. Nil if there was none.
-    var buttonIsOurs: Bool? { sent.last { $0[2] == 9 && $0[3] == 0x3B }.map { $0[6] == 3 } }
+    var buttonIsOurs: Bool? { sent.buttonIsOurs }
+}
+
+extension [[UInt8]] {
+    var buttonIsOurs: Bool? { last { $0[2] == 9 && $0[3] == 0x3B }.map { $0[6] == 3 } }
 }
 
 @MainActor final class FakeBluetoothMouse: BluetoothMouseLink {
@@ -96,6 +100,10 @@ func finish() -> Never {
     func start() { starts += 1 }
     func use(_ on: Bool) { uses.append(on) }
     func send(_ bytes: [UInt8]) { sent.append(bytes) }
+
+    /// The mouse says where its thumb button is.
+    func answer() { onReport([0x11, BluetoothMouse.slot, 0, 0x0B, 9] + [UInt8](repeating: 0, count: 15)) }
+    var buttonIsOurs: Bool? { sent.buttonIsOurs }
 }
 
 @MainActor final class FakeHeadset: HeadsetPort {

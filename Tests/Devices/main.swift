@@ -278,6 +278,53 @@ MainActor.assumeIsolated {
         driver.appQuits()
         check(receiver.sent.isEmpty, "features: and nothing is left to put back")
     }
+
+    // MARK: Another receiver is plugged in
+    do {
+        store.settings.thumbOn = true
+        let receiver = FakeReceiver(), bluetooth = FakeBluetoothMouse()
+        let driver = LogitechDriver(settings: store.settings, permission: FakePermission(given: true).permission, receiver: receiver, bluetooth: bluetooth)
+        /// Returns what changes the mouse in slot 1, if it says that it has a thumb button.
+        @MainActor func plugIn(_ name: String) -> [[UInt8]] {
+            receiver.sent = []
+            receiver.onConnect()
+            return answer({ receiver.sent }, as: [1: name], receiver.hear)
+        }
+        let ours: [UInt8] = [1, 9, 0x3B, 0, 0xC3, 3]
+        driver.start()
+        bluetooth.state = .ready
+        _ = answer({ bluetooth.sent }, as: [0xFF: "MX Master 3S"], bluetooth.onReport)
+        check(plugIn("MX Master 3S") == [ours], "unplugged: at first, the thumb button is ours")
+        receiver.hear([0x11, 1, 8, 0x14, 60, 8, 0])
+        bluetooth.sent = []
+
+        receiver.onDisconnect()
+        receiver.sent = []
+        let old = driver.devices[0]
+        check(old.name == "MX Master 3S" && old.battery.percent == 60 && !old.isReachable && old.detail == "Asleep or off", "unplugged: the last name and battery are still shown")
+        check(driver.features.allSatisfy { $0.slots == [BluetoothMouse.slot] } && bluetooth.sent.isEmpty, "unplugged: only the mouse on Bluetooth stays in use, and isn't set up again")
+        let late: [[UInt8]] = [[0x11, 1, 0, 0x01, 3], [0x11, 1, 3, 0x03, 12], [0x11, 1, 3, 0x15] + Array("MX Master 3S".utf8), [0x11, 1, 0, 0x0B, 9], [0x11, 1, 4, 0, 1]]
+        late.forEach(receiver.hear)
+        check(driver.devices[0] == old && receiver.sent.isEmpty, "unplugged: late replies count for nothing")
+
+        check(plugIn("MX Anywhere 3S").isEmpty && !receiver.sent.contains { $0[3] & 0x0F > 7 }, "unplugged: another mouse in the same slot is only asked for its name and battery")
+        check(driver.devices[0].name == "MX Anywhere 3S" && driver.devices[0].controls.isEmpty, "unplugged: and is listed instead")
+        receiver.onDisconnect()
+        check(plugIn("MX Master 3S") == [ours] && driver.devices[0].controls.count == 1, "unplugged: the first one is set up again when it is back")
+
+        receiver.onDisconnect()
+        receiver.sent = []
+        receiver.onConnect()
+        receiver.hear([0x11, 1, 0, 0x0B, 9])
+        driver.macWoke()
+        receiver.hear([0x11, 1, 0, 0x0B, 9])
+        check(!receiver.sent.contains { $0[3] & 0x0F > 7 }, "unplugged: nothing about buttons is sent before a mouse has said its name")
+        check(bluetooth.sent.allSatisfy { $0[1] == BluetoothMouse.slot && $0[2] == 0 }, "unplugged: and over Bluetooth, nothing was changed meanwhile")
+    }
+    do {
+        let names = ["MX Master", "MX Master 3S", "MX Master 2S", "MX Anywhere 3S", "MX Vertical", "LIFT VERTICAL ERGONOMIC MOUSE", "M650", "Not an MX Master", ""]
+        check(names.filter { MouseModel.all.model(of: $0) != nil } == Array(names[..<3]), "models: only an MX Master is ever changed")
+    }
     do {  // This also holds for features that are added later.
         let features = MouseModel.all.flatMap(\.features).reduce(into: [any MouseFeature]()) { all, type in
             if !all.contains(where: { Swift.type(of: $0) == type }) { all.append(type.init(store.settings)) }

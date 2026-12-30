@@ -64,6 +64,39 @@ MainActor.assumeIsolated {
         awake.set(on: false)
     }
 
+    do {
+        let mac = FakeMac(store.settings, allowed: false), awake = mac.model.awake
+        mac.model.wheel.set(on: false)  // or it would find out
+        awake.setStayActive(.two)
+        mac.model.panelOpened()
+        check(awake.stayActiveFailed, "opening the panel doesn't hide stay active's warning")
+        mac.model.panelClosed()
+        mac.accessibility.given = true
+        mac.model.panelOpened()
+        check(!awake.stayActiveFailed && mac.time.pointer.running.count == 1, "unless the permission has been given")
+        awake.set(on: false)
+        mac.model.wheel.set(on: true)
+    }
+
+    // MARK: The permissions that are really used. Nothing is started or asked for
+    do {
+        @MainActor func permission(of part: Any) -> Permission? { Mirror(reflecting: part).descendant("permission") as? Permission }
+        /// The page that would open, from a copy that can't ask macOS and opens nothing.
+        @MainActor func page(of permission: Permission) -> String {
+            var opened = ""
+            let page = Mirror(reflecting: permission).descendant("page") as? String ?? ""
+            Permission(page: page, check: { false }, openPage: { opened = $0.absoluteString }).request()
+            return opened
+        }
+        let settings = store.settings, wheel = FakeWheel(FakePermission(given: false))
+        check(permission(of: WheelFeature(settings: settings, wheel: wheel)) === Permission.accessibility, "the wheel uses Accessibility")
+        check(permission(of: AwakeFeature(settings: settings)) === Permission.accessibility && permission(of: StayActive()) === Permission.accessibility, "and so does stay active")
+        check(permission(of: LogitechDriver(settings: settings, receiver: FakeReceiver(), bluetooth: FakeBluetoothMouse())) === Permission.inputMonitoring
+              && permission(of: BluetoothMouse()) === Permission.inputMonitoring, "Bluetooth uses Input Monitoring")
+        let settingsPage = "x-apple.systempreferences:com.apple.preference.security?Privacy"
+        check(page(of: .accessibility) == settingsPage && page(of: .inputMonitoring) == settingsPage + "_ListenEvent", "each opens its own page")
+    }
+
     // MARK: Keep awake
     do {
         let mac = FakeMac(store.settings), awake = mac.model.awake
@@ -158,6 +191,24 @@ MainActor.assumeIsolated {
         check(store.settings.thumbOn && next.receiver.sent.contains { $0[3] == 0x0B }, "until it is on again")
     }
     do {
+        let mac = FakeMac(store.settings)
+        mac.receiver.connectMaster()
+        mac.bluetooth.state = .ready
+        mac.bluetooth.answer()
+        check(mac.receiver.buttonIsOurs == true && mac.bluetooth.buttonIsOurs == true, "the thumb button works on the receiver and over Bluetooth")
+        setThumb(mac, on: false)
+        check(mac.receiver.buttonIsOurs == false && mac.bluetooth.buttonIsOurs == false, "turned off, both get it back")
+        mac.receiver.sent = []
+        mac.bluetooth.sent = []
+        setThumb(mac, on: true)
+        mac.receiver.hear([0x11, 1, 0, 0x0B, 9])
+        mac.bluetooth.answer()
+        check(mac.receiver.sent.contains { $0[3] == 0x0B } && mac.receiver.buttonIsOurs == true, "turned on again, it is set up again on the receiver")
+        check(mac.bluetooth.sent.contains { $0[3] == 0x0B } && mac.bluetooth.buttonIsOurs == true, "and over Bluetooth")
+        mac.quit()
+        check(mac.receiver.buttonIsOurs == false && mac.bluetooth.buttonIsOurs == false, "quitting gives both back")
+    }
+    do {
         let mac = FakeMac(store.settings), devices = mac.model.devices
         mac.accessories.list = [Accessory(id: 1, name: "MX Master 3S", percent: 55, charging: false, detail: nil, symbol: "computermouse.fill")]
         mac.bluetooth.state = .needsPermission
@@ -179,6 +230,10 @@ MainActor.assumeIsolated {
         check(mac.bluetooth.sent.count == 2 && devices.devices[0].problem == nil, "then the mouse is set up")
         mac.bluetooth.state = .failed
         check(devices.devices[0].problem != nil && devices.devices[0].problem?.button == nil && devices.alert == nil, "a failure is shown, but not in the closed row")
+        mac.model.panelClosed()
+        let tries = mac.bluetooth.uses
+        mac.model.panelOpened()
+        check(mac.bluetooth.uses == tries + [true], "opening the panel tries again after a failure")
 
         mac.accessories.list = [Accessory(id: 1, name: "Keyboard", percent: 5, charging: false, detail: nil, symbol: "keyboard")]
         mac.accessories.changed!()

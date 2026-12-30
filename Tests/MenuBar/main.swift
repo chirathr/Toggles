@@ -47,6 +47,12 @@ MainActor.assumeIsolated {
     // Things that it does show.
     expect(1, "the temperature") { mac.sensors.values.cpu = 70; mac.time.readings.pass() }
     check(last.readings.rows == ["70°", "8W"], "with the new value")
+    expect(0, "less than 2 degrees and 1 watt") { mac.sensors.values.cpu = 71.9; mac.sensors.values.watts = 8.9; mac.time.readings.pass() }
+    check(model.readings.now.cpu == 70 && model.readings.now.watts == 8.3, "the old readings are kept")
+    expect(1, "2 degrees") { mac.sensors.values.cpu = 72; mac.time.readings.pass() }
+    check(last.readings.rows == ["72°", "8W"], "only the temperature is new")
+    expect(1, "1 watt") { mac.sensors.values.watts = 9.3; mac.time.readings.pass() }
+    check(last.readings.rows == ["72°", "9W"], "and then the power")
     expect(1, "the battery") { mac.sensors.values.battery?.percent = 79; mac.sensors.batteryChanged() }
     expect(1, "the pressure") { mac.sensors.values.pressure = .high; mac.sensors.pressureChanged() }
     expect(1, "the cup") { model.awake.set(on: true) }

@@ -8,7 +8,7 @@ struct Mouse: Equatable {
     var percent: Int?
     var charging = false
     var connected = false
-    /// False from when something connects until it has said its name, since it may be a different mouse.
+    /// False from when something connects, or the receiver is unplugged, until it has said its name, since it may be a different mouse.
     fileprivate(set) var nameIsCurrent = false
 
     // Feature numbers differ between mice, so each one is asked.
@@ -20,6 +20,13 @@ struct Mouse: Equatable {
     /// Says which mouse it is, so use only this to decide what may be changed.
     var currentName: String? { nameIsCurrent ? name : nil }
     init(slot: UInt8) { self.slot = slot }
+
+    /// The next mouse in this slot may be a different one, so it has to be asked everything again. What the panel shows stays until then.
+    fileprivate mutating func forgetWhichItIs() {
+        nameIsCurrent = false
+        (nameFeature, batteryFeature) = (nil, nil)
+        (nameLength, nameParts) = (0, [:])
+    }
 }
 
 struct Mice: Equatable {
@@ -45,8 +52,12 @@ struct Mice: Equatable {
         [HIDPP.find(0x0005, on: slot, .findName), HIDPP.find(0x1004, on: slot, .findBattery)]
     }
 
+    /// The receiver was unplugged. The next one may be another, with other mice.
     mutating func disconnectAll() {
-        for slot in bySlot.keys { bySlot[slot]?.connected = false }
+        for slot in bySlot.keys {
+            bySlot[slot]?.connected = false
+            bySlot[slot]?.forgetWhichItIs()
+        }
     }
 
     /// Takes in a message from the receiver and returns what to send next.
@@ -57,9 +68,7 @@ struct Mice: Equatable {
         if report.isFromReceiver {
             let isConnection = feature == 0x41
             if isConnection, values[0] & 0x40 == 0 {  // connected, perhaps a different mouse: ask everything again
-                bySlot[slot]?.nameIsCurrent = false
-                bySlot[slot]?.nameFeature = nil
-                bySlot[slot]?.batteryFeature = nil
+                bySlot[slot]?.forgetWhichItIs()
                 return refresh(slot: slot)
             }
             let isUnreachable = report.refusal.map { [0x04, 0x08, 0x09].contains($0.reason) } ?? false

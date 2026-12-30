@@ -72,6 +72,9 @@ let questions: [UInt8] = [0x01, 0x02, 0x03, 0x14, 0x15, 0x16, 0x17]
 check(sent.count > 40 && sent.allSatisfy { $0.count == 20 && questions.contains($0[3]) && ($0[3] > 0x02 || $0[2] == 0) }, "only asks for names and batteries, whatever it hears")
 mice.disconnectAll()
 check(mice.known.allSatisfy { !$0.connected }, "unplugging the receiver disconnects all")
+check(mice.known.map(\.name) == ["MX Master 3S", "Other"] && mice.known[1].percent == 5, "their last names and batteries are kept")
+check(masters().isEmpty && mice.refresh(slot: 1).count == 2, "but another receiver may have other mice, so everything is asked again")
+check(mice.handle(msg([0x11, 1, 3, 0x15] + Array("MX Master 3S".utf8))).isEmpty && masters().isEmpty, "and an old reply doesn't count as the answer")
 
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

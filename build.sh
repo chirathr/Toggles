@@ -12,10 +12,11 @@ fail() { print -u2 "REFUSED: $1"; rm -rf "$app"; exit 1 }
 swift=(xcrun swiftc -O -warnings-as-errors -enable-upcoming-feature IsolatedDefaultValues)
 
 print "Testing..."
-pids=()
+pids=() ran=()
 run_tests() {  # name, then the files it tests
     { $swift "${@:2}" "Tests/$1/main.swift" -o "build/$1-tests" && "build/$1-tests" } > "build/$1.log" 2>&1 &
     pids+=($!)
+    ran+=($1)
 }
 for part in Flip Awake; do run_tests $part "Sources/Features/$part.swift"; done
 run_tests Headset Sources/Devices/Inzone/Headset.swift
@@ -41,6 +42,9 @@ ok=1
 for pid in $pids; do wait $pid || ok=0; done
 cat build/*.log
 (( ok )) || fail "tests failed"
+left=(Tests/*/main.swift(:h:t))
+left=(${${left:|ran}:#Panel})  # Tests/pictures.sh runs that one
+(( ! $#left )) || fail "build.sh doesn't run Tests/${(j:, Tests/:)left}"
 
 print "Building..."
 $swift -target "$(uname -m)-apple-macos15.0" Sources/**/*.swift -o "$bin"

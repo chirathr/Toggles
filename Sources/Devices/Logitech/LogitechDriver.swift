@@ -13,6 +13,8 @@ final class LogitechDriver: DeviceDriver {
     @ObservationIgnored private(set) var bluetoothMouse = BluetoothMouse.State.none { didSet { update() } }
     /// One for all mice that have it, so there is one setting, too.
     @ObservationIgnored private(set) var features: [any MouseFeature] = []
+    /// While it isn't, a reply that arrives late says nothing about the mice of the next receiver.
+    @ObservationIgnored private var isPluggedIn = false
 
     private let settings: Settings
     private let models: [MouseModel]
@@ -33,9 +35,16 @@ final class LogitechDriver: DeviceDriver {
     }
 
     func start() {
-        receiver.onConnect = { [weak self] in self?.setUpMice() }
-        receiver.onDisconnect = { [weak self] in self?.mice.disconnectAll() }
-        receiver.onReport = { [weak self] in self?.handle($0) }
+        receiver.onConnect = { [weak self] in
+            self?.isPluggedIn = true
+            self?.setUpMice()
+        }
+        receiver.onDisconnect = { [weak self] in
+            self?.isPluggedIn = false
+            self?.mice.disconnectAll()
+            self?.updateSlots()  // so that no feature takes the mice of another receiver for these
+        }
+        receiver.onReport = { [weak self] in if self?.isPluggedIn == true { self?.handle($0) } }
         receiver.start()
 
         bluetooth.onChange = { [weak self] state in
