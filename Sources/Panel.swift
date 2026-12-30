@@ -31,7 +31,10 @@ struct Panel: View {
             if model.mice.known.isEmpty {
                 indented { Text("No mouse found on a Logitech Bolt receiver. Move the mouse to wake it.").detail() }
             }
-            ForEach(model.mice.known) { MouseRow(mouse: $0) }
+            ForEach(model.mice.known) { mouse in
+                MouseRow(mouse: mouse)
+                if mouse.connected, mouse.hasThumbButton { thumbButton }
+            }
             Divider()
 
             row("arrow.up.arrow.down", "Reverse mouse wheel", "The trackpad isn't affected") {
@@ -39,9 +42,6 @@ struct Panel: View {
             }
             if model.wheelOn {
                 if model.needsPermission { permission } else { tickSize }
-            }
-            row("rectangle.3.group.fill", "MX Master thumb button", "Opens Mission Control") {
-                toggle("MX Master thumb button", model.thumbOn) { model.setThumb(on: $0) }
             }
             Divider()
 
@@ -68,12 +68,9 @@ struct Panel: View {
             Divider()
 
             heading("Readings in menu bar")
-            HStack(spacing: 0) {
-                barSwitch("Battery", .battery)
-                Spacer(minLength: 4)
-                barSwitch("Temperature", .cpu)
-                Spacer(minLength: 4)
-                barSwitch("Power", .power)
+            Grid(alignment: .leading, verticalSpacing: 10) {
+                GridRow { barSwitch("Battery", .battery); barSwitch("Temperature", .cpu) }
+                GridRow { barSwitch("Memory", .memory); barSwitch("Power", .power) }
             }
             Divider()
 
@@ -96,7 +93,7 @@ struct Panel: View {
 
     // MARK: Parts
 
-    /// Four equal, centred columns: the Mac in the first row and its battery in the second.
+    /// Four equal, centred columns: the Mac, its memory and its battery.
     @ViewBuilder private var readings: some View {
         let now = model.readings
         HStack(spacing: 6) {
@@ -105,12 +102,32 @@ struct Panel: View {
             reading(now.memoryText, "Memory")
             reading(now.fansText, "Fans")
         }
+        HStack(spacing: 6) {
+            reading(now.pressure.text, "Pressure", symbol: "circle.fill", color: Color(nsColor: now.pressure.color), size: 6)
+            reading(now.availableText, "Available")
+            reading(now.compressedText, "Compressed")
+            reading(now.swapText, "Swap")
+        }
         if let battery = now.battery {
             HStack(spacing: 6) {
-                reading("\(battery.percent)%", battery.shortState, battery: battery)
+                reading("\(battery.percent)%", battery.shortState, symbol: batterySymbol(percent: battery.percent, charging: battery.charging),
+                        color: battery.isLow ? .red : .green)
                 reading(battery.charger ?? "None", "Charger")
                 reading(battery.health.map { "\($0)%" }, "Health")
                 reading(battery.cycles.map(String.init), "Cycles")
+            }
+        }
+    }
+
+    private var thumbButton: some View {
+        indented {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Thumb button")
+                    Text("Opens Mission Control").detail()
+                }
+                Spacer(minLength: 8)
+                toggle("Thumb button opens Mission Control", model.thumbOn) { model.setThumb(on: $0) }
             }
         }
     }
@@ -160,14 +177,11 @@ struct Panel: View {
         content().padding(.leading, Self.iconWidth + Self.iconGap)
     }
 
-    private func reading(_ value: String?, _ title: String, battery: MacBattery? = nil) -> some View {
+    private func reading(_ value: String?, _ title: String, symbol: String? = nil, color: Color = .green, size: CGFloat = 10.5) -> some View {
         VStack(spacing: 1) {
             HStack(spacing: 3) {
                 Text(value ?? "–").monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-                if let battery {
-                    Image(systemName: batterySymbol(percent: battery.percent, charging: battery.charging))
-                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(battery.isLow ? .red : .green)
-                }
+                if let symbol { Image(systemName: symbol).font(.system(size: size, weight: .medium)).foregroundStyle(color) }
             }
             Text(title).detail().monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
         }
@@ -193,7 +207,7 @@ struct Panel: View {
 
     private func barSwitch(_ name: String, _ part: BarPart) -> some View {
         Toggle(name, isOn: Binding(get: { model.shown.contains(part) }, set: { model.set(part, shown: $0) }))
-            .toggleStyle(TickStyle())
+            .toggleStyle(TickStyle()).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

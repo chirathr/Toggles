@@ -131,6 +131,21 @@ enum Icon {
         }
     }
 
+    static let memorySteps = 12
+
+    /// A bar that fills up with the memory in use. Its colour is macOS's verdict: green is fine, yellow is getting tight,
+    /// and red is struggling.
+    static func memory(fill: Int, _ pressure: MemoryPressure) -> Piece {
+        Piece(width: 8) { x in
+            moved(x, 3) {
+                ink.withAlphaComponent(0.6).set()
+                NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 7, height: 15), xRadius: 2.5, yRadius: 2.5).stroke()
+                pressure.color.set()
+                NSBezierPath(roundedRect: NSRect(x: 2, y: 2, width: 4, height: CGFloat(fill)), xRadius: 1, yRadius: min(1, CGFloat(fill) / 2)).fill()
+            }
+        }
+    }
+
     /// 27 x 12 points.
     private nonisolated static func drawBattery(_ percent: Int, low: Bool, symbol: NSImage?) {
         ink.withAlphaComponent(0.6).set()
@@ -168,6 +183,16 @@ enum Icon {
             outline.lineWidth = 1.3
             outline.stroke()
             NSBezierPath(ovalIn: NSRect(x: 3.3, y: y + 2, width: 3, height: 3)).fill()
+        }
+    }
+}
+
+extension MemoryPressure {
+    var color: NSColor {
+        switch self {
+        case .normal: .systemGreen
+        case .high: .systemYellow
+        case .critical: .systemRed
         }
     }
 }

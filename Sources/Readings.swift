@@ -7,6 +7,9 @@ struct Readings: Equatable {
     var fans: [Double] = []
     var memoryUsed: Double?  // GB
     var memoryTotal = 0.0
+    var memoryCompressed: Double?
+    var swapUsed: Double?
+    var pressure = MemoryPressure.normal
     var battery: MacBattery?
 
     /// Leaves out sensors that are asleep or answer nonsense.
@@ -24,6 +27,35 @@ struct Readings: Equatable {
         return fastest < 1 ? "Off" : "\(Int(fastest.rounded())) rpm"
     }
     var memoryText: String? { memoryUsed.map { String(format: "%.0f/%.0f GB", $0, memoryTotal) } }
+    var availableText: String? { memoryUsed.map { Self.gigabytes(max(memoryTotal - $0, 0)) } }
+    var compressedText: String? { memoryCompressed.map(Self.gigabytes) }
+    var swapText: String? { swapUsed.map(Self.gigabytes) }
+    /// How full the memory is, from 1 to `steps`.
+    func memoryFill(steps: Int) -> Int? {
+        guard let memoryUsed, memoryTotal > 0 else { return nil }
+        return max(Int((min(max(memoryUsed / memoryTotal, 0), 1) * Double(steps)).rounded()), 1)
+    }
+
+    private static func gigabytes(_ amount: Double) -> String { String(format: amount < 0.05 || amount >= 9.95 ? "%.0f GB" : "%.1f GB", amount) }
+
+    /// Keeps the old value until the new one is really different, so that the menu bar isn't drawn again for every wobble.
+    static func steady(_ old: Double?, _ new: Double?, within wobble: Double) -> Double? {
+        guard let old, let new, abs(new - old) < wobble else { return new }
+        return old
+    }
+}
+
+/// macOS's own verdict, which also colours the graph in Activity Monitor. Memory that is merely full is no problem.
+enum MemoryPressure: Int32 {
+    case normal = 1, high = 2, critical = 4
+
+    var text: String {
+        switch self {
+        case .normal: "Normal"
+        case .high: "High"
+        case .critical: "Critical"
+        }
+    }
 }
 
 struct MacBattery: Hashable {

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Things that can be shown in the menu bar. Each is also the name of its setting.
 enum BarPart: String, CaseIterable {
-    case cup = "cupShown", battery = "batteryShown", cpu = "cpuShown", power = "powerShown"
+    case cup = "cupShown", battery = "batteryShown", cpu = "cpuShown", power = "powerShown", memory = "memoryShown"
 }
 
 /// Two items in the menu bar: the readings, which open the panel, and the cup, where a click keeps the Mac awake.
@@ -38,13 +38,15 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         let battery = model.shown.contains(.battery) ? readings.battery : nil
         let rows = [model.shown.contains(.cpu) ? readings.cpuText ?? "–" : nil, model.shown.contains(.power) ? readings.wholeWattsText ?? "–" : nil].compactMap { $0 }
 
-        let hasNothing = battery == nil && rows.isEmpty  // then two switches are shown, because something must open the panel
+        let memory = model.shown.contains(.memory) ? readings.memoryFill(steps: Icon.memorySteps) : nil
+        let hasNothing = battery == nil && rows.isEmpty && memory == nil  // then two switches are shown, because something must open the panel
 
         // Draw again only when something visible has changed.
-        let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, hasNothing && model.awakeOn]
+        let content: [AnyHashable] = [battery?.percent, battery?.source, battery?.time, rows, memory, memory == nil ? nil : readings.pressure, hasNothing && model.awakeOn]
         if content != drawn {
             drawn = content
-            var pieces = [battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows, widest: model.shown.contains(.power) ? "88W" : "88°")].compactMap { $0 }
+            var pieces = [battery.map(Icon.battery), rows.isEmpty ? nil : Icon.text(rows, widest: model.shown.contains(.power) ? "88W" : "88°"),
+                          memory.map { Icon.memory(fill: $0, readings.pressure) }].compactMap { $0 }
             if hasNothing { pieces = [Icon.switches(awake: model.awakeOn)] }
             let oldWidth = button.image?.size.width
             button.image = Icon.joined(pieces)
@@ -56,7 +58,9 @@ final class MenuBar: NSObject, NSPopoverDelegate {
                 }
             }
         }
-        let tip = battery.map { "Toggles. Battery \($0.percent)%. \($0.state)" } ?? "Toggles"
+        let tip = ["Toggles", battery.map { "Battery \($0.percent)%. \($0.state)" }, memory.flatMap { _ in readings.memoryText }.map {
+            "Memory \($0). \(readings.pressure.text) pressure"
+        }].compactMap { $0 }.joined(separator: "\n")
         if button.toolTip != tip {
             button.toolTip = tip
             button.setAccessibilityLabel(tip)

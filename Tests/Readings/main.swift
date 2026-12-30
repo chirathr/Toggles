@@ -31,6 +31,16 @@ check(r.fansText == "2502 rpm" && r.wattsText == "102 W" && r.wholeWattsText == 
 r.fans = [1e30, 2317]
 check(r.fansText == "2317 rpm", "leaves out impossible fan speeds")
 
+var m = Readings()
+check(m.memoryFill(steps: 12) == nil && m.swapText == nil && m.availableText == nil, "shows no memory it doesn't know")
+m.memoryTotal = 36; m.memoryUsed = 24; m.memoryCompressed = 2.14; m.swapUsed = 0
+check(m.memoryFill(steps: 12) == 8 && m.availableText == "12 GB" && m.compressedText == "2.1 GB" && m.swapText == "0 GB", "memory reads well")
+m.memoryUsed = 0.1; let least = m.memoryFill(steps: 12); m.memoryUsed = 40
+check(least == 1 && m.memoryFill(steps: 12) == 12 && m.availableText == "0 GB", "the bar stays inside its outline")
+check([1, 2, 4].map { MemoryPressure(rawValue: $0)?.text } == ["Normal", "High", "Critical"] && MemoryPressure(rawValue: 3) == nil, "understands macOS's pressure levels")
+check(Readings.steady(57, 58.9, within: 2) == 57 && Readings.steady(57, 59, within: 2) == 59 && Readings.steady(57, 54, within: 2) == 54
+      && Readings.steady(nil, 50, within: 2) == 50 && Readings.steady(50, nil, within: 2) == nil, "ignores wobbles, but not real changes")
+
 var b = MacBattery(percent: 80, minutesLeft: 185)
 check(b.time == "3:05" && b.state == "3:05 left" && !b.isLow, "time left on battery")
 b.minutesLeft = -1

@@ -20,7 +20,8 @@ struct Mouse: Equatable, Identifiable {
     fileprivate var nameParts: [Int: [UInt8]] = [:]
 
     var id: UInt8 { slot }
-    var isMXMaster: Bool { nameIsCurrent && name?.hasPrefix("MX Master") == true }
+    /// Only the MX Master has one. Its button is the only one that is ever changed.
+    var hasThumbButton: Bool { nameIsCurrent && name?.hasPrefix("MX Master") == true }
     init(slot: UInt8) { self.slot = slot }
 }
 
@@ -35,8 +36,7 @@ struct Mice: Equatable {
     /// Mice that have told us their name.
     var known: [Mouse] { bySlot.values.filter { $0.name != nil }.sorted { $0.slot < $1.slot } }
 
-    /// Slots with an MX Master, the only mouse whose thumb button is changed.
-    var mxMasterSlots: Set<UInt8> { Set(bySlot.values.filter(\.isMXMaster).map(\.slot)) }
+    var thumbButtonSlots: Set<UInt8> { Set(bySlot.values.filter(\.hasThumbButton).map(\.slot)) }
 
     /// What to send to get up-to-date information about one slot.
     func refresh(slot: UInt8) -> [Message] {

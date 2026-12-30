@@ -5,9 +5,11 @@ import IOKit.ps
 /// Reads temperature, power, fans, memory and battery. It changes nothing.
 @MainActor
 final class Sensors {
+    private static let gigabyte = 1_073_741_824.0
     private let chip = SensorChip()
     private let host = mach_host_self()
     private var batteryChanged: () -> Void = {}
+    private var pressureSource: DispatchSourceMemoryPressure?
 
     /// Calls back when macOS says the battery or charger has changed, so it never has to be polled.
     func watchBattery(_ changed: @escaping () -> Void) {
@@ -20,17 +22,32 @@ final class Sensors {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     }
 
+    /// Calls back when macOS says the memory pressure has changed, so it never has to be polled either.
+    func watchPressure(_ changed: @escaping @MainActor () -> Void) {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { changed() } }
+        source.activate()
+        pressureSource = source
+    }
+
+    func pressure() -> MemoryPressure {
+        var level: Int32 = 0, size = MemoryLayout<Int32>.size
+        sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0)
+        return MemoryPressure(rawValue: level) ?? .normal
+    }
+
     func cpu() -> Double? { Readings.hottest(SensorChip.cpuCores.compactMap(chip.value)) }
     func watts() -> Double? { chip.value("PSTR") }
 
     /// Everything but the battery, for the open panel. Of the battery, only what the charger is giving changes all the time.
     func readAll(battery: MacBattery?) -> Readings {
         var now = Readings()
+        readMemory(into: &now)
+        now.swapUsed = swapUsed()
+        now.pressure = pressure()
         now.cpu = cpu()
         now.watts = watts()
         now.fans = (0..<Int(min(max(chip.value("FNum") ?? 0, 0), 4))).compactMap { chip.value("F\($0)Ac") }
-        now.memoryTotal = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
-        now.memoryUsed = memoryUsed()
         now.battery = battery
         if battery?.pluggedIn == true { now.battery?.chargerWattsNow = chargerWatts() }
         return now
@@ -39,15 +56,22 @@ final class Sensors {
     private func chargerWatts() -> Double? { chip.value("PDTR") }
 
     /// The same sum as "Memory Used" in Activity Monitor: apps, wired and compressed.
-    private func memoryUsed() -> Double? {
+    func readMemory(into now: inout Readings) {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
         let result = withUnsafeMutablePointer(to: &stats) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(host, HOST_VM_INFO64, $0, &count) }
         }
-        guard result == KERN_SUCCESS else { return nil }
+        let known = result == KERN_SUCCESS, page = Double(getpagesize()) / Self.gigabyte
         let pages = Double(stats.internal_page_count) - Double(stats.purgeable_count) + Double(stats.wire_count) + Double(stats.compressor_page_count)
-        return pages * Double(getpagesize()) / 1_073_741_824
+        now.memoryTotal = Double(ProcessInfo.processInfo.physicalMemory) / Self.gigabyte
+        now.memoryUsed = known ? pages * page : nil
+        now.memoryCompressed = known ? Double(stats.compressor_page_count) * page : nil
+    }
+
+    private func swapUsed() -> Double? {
+        var swap = xsw_usage(), size = MemoryLayout<xsw_usage>.size
+        return sysctlbyname("vm.swapusage", &swap, &size, nil, 0) == 0 ? Double(swap.xsu_used) / Self.gigabyte : nil
     }
 
     func battery() -> MacBattery? {

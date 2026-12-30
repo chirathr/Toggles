@@ -76,6 +76,8 @@ final class Model: ObservableObject {
         checkFanHelper()
         if coolFans { fans.start() }
         sensors.watchBattery { [weak self] in self?.readBattery() }
+        sensors.watchPressure { [weak self] in self?.readPressure() }
+        readPressure()
         readBattery()
         updateSensors()
         updateLogin()
@@ -121,7 +123,7 @@ final class Model: ObservableObject {
     func setThumb(on: Bool) {
         thumbOn = on
         settings.set(on, forKey: "thumbOn")
-        if on { perform(button.use(slots: mice.mxMasterSlots)) } else { perform(button.release()); button = ThumbButton() }
+        if on { perform(button.use(slots: mice.thumbButtonSlots)) } else { perform(button.release()); button = ThumbButton() }
     }
 
     private func setUpMice() {
@@ -138,7 +140,7 @@ final class Model: ObservableObject {
         updated.handle(report).forEach(receiver.send)
         if updated != mice { mice = updated }  // redraw only when something changed
         guard thumbOn else { return }
-        let masters = mice.mxMasterSlots
+        let masters = mice.thumbButtonSlots
         if masters != button.slots { perform(button.use(slots: masters)) }
         perform(button.handle(report))
     }
@@ -224,7 +226,7 @@ final class Model: ObservableObject {
     private func updateSensors() {
         sensorTimer?.invalidate()
         sensorTimer = nil
-        guard !screenOff, panelOpen || !shown.isDisjoint(with: [.cpu, .power]) else { return }
+        guard !screenOff, panelOpen || !shown.isDisjoint(with: [.cpu, .power, .memory]) else { return }
         readSensors()
         let timer = Timer(timeInterval: panelOpen ? 1 : 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.readSensors() }
@@ -240,8 +242,9 @@ final class Model: ObservableObject {
             now = sensors.readAll(battery: readings.battery)
             checkFanHelper()
         } else {
-            if shown.contains(.cpu) { now.cpu = sensors.cpu() }
-            if shown.contains(.power) { now.watts = sensors.watts() }
+            if shown.contains(.cpu) { now.cpu = Readings.steady(now.cpu, sensors.cpu(), within: 2) }
+            if shown.contains(.power) { now.watts = Readings.steady(now.watts, sensors.watts(), within: 1) }
+            if shown.contains(.memory) { sensors.readMemory(into: &now) }
         }
         if now != readings { readings = now }
     }
@@ -250,6 +253,11 @@ final class Model: ObservableObject {
         guard panelOpen || shown.contains(.battery) else { return }
         let now = sensors.battery()
         if now != readings.battery { readings.battery = now }
+    }
+
+    private func readPressure() {
+        let now = sensors.pressure()
+        if now != readings.pressure { readings.pressure = now }
     }
 
     private func screen(off: Bool) {
