@@ -1,9 +1,16 @@
 // WheelFlip: reverses the mouse wheel and leaves the trackpad alone.
 // It asks macOS for scroll events only. It never sees keys, clicks or the screen,
-// stores nothing, and is sandboxed with no network or file access.
+// and is sandboxed with no network or file access. The one thing it stores is how far a tick scrolls.
 
 import CoreGraphics
 import Foundation
+
+// Lines per tick: from "-linesPerTick N" when opened with it, else the last one used, else 3.
+// Limited to 0...10, so a bad value can't do anything odd.
+let settings = UserDefaults.standard
+settings.register(defaults: ["linesPerTick": 3])
+let linesPerTick = min(max(settings.integer(forKey: "linesPerTick"), 0), 10)
+settings.set(linesPerTick, forKey: "linesPerTick")
 
 var tap: CFMachPort?
 
@@ -15,7 +22,7 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
             if !CGEvent.tapIsEnabled(tap: tap) { exit(0) }
         }
     } else {
-        flipIfWheel(event)
+        flipIfWheel(event, linesPerTick: Int64(linesPerTick))
     }
     return Unmanaged.passUnretained(event)
 }
