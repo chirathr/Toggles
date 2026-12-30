@@ -1,0 +1,34 @@
+// Plays made-up mouse messages through the button logic. Nothing is sent to a real mouse.
+var failures = 0
+func check(_ ok: Bool, _ what: String) { print(ok ? "ok    " : "FAIL  ", what); if !ok { failures += 1 } }
+func msg(_ b: [UInt8]) -> [UInt8] { b + [UInt8](repeating: 0, count: 20 - b.count) }
+
+let press = msg([0x11, 1, 9, 0x00, 0x00, 0xC3]), release = msg([0x11, 1, 9, 0x00])
+let lookUps: [Action] = [.send(msg([0x11, 1, 0, 0x0B, 0x1B, 0x04])), .send(msg([0x11, 1, 0, 0x0C, 0x1D, 0x4B]))]
+
+var b = ThumbButton()
+check(b.setUp(slot: 1) == lookUps, "asks the mouse for its features")
+check(b.handle(msg([0x11, 1, 0, 0x0B, 9])) == [.send(msg([0x11, 1, 9, 0x3B, 0x00, 0xC3, 0x03]))], "then redirects only the thumb button")
+check(b.handle(msg([0x11, 1, 0, 0x0C, 4])) == [], "notes the connection feature")
+check(b.handle(press) == [.showMissionControl], "press opens Mission Control")
+check(b.handle(press) == [], "holding doesn't open it again")
+check(b.handle(release) == [], "release does nothing")
+check(b.handle(press) == [.showMissionControl], "next press opens it again")
+_ = b.handle(release)
+check(b.handle(msg([0x11, 1, 9, 0x00, 0x00, 0x53])) == [], "another button is ignored")
+check(b.handle(msg([0x11, 1, 9, 0x00, 0x00, 0x53, 0x00, 0xC3])) == [.showMissionControl], "works while another button is held")
+check(b.handle(msg([0x11, 1, 9, 0x3B, 0x00, 0xC3, 0x03])) == [], "the reply to our own request isn't a press")
+check(b.handle(msg([0x11, 1, 9, 0x2A, 0x00, 0xC3])) == [], "a reply to another program isn't a press")
+check(b.handle(msg([0x11, 1, 4, 0x00, 1, 1, 1])) == lookUps, "sets up again when the mouse restarts")
+check(b.handle([0x10, 1, 0x41, 0x10, 0x02, 0x34, 0xB0]) == lookUps, "sets up again when the mouse reconnects")
+check(b.handle([0x10, 1, 0x41, 0x10, 0x42, 0x34, 0xB0]) == [], "ignores a disconnect")
+check(b.handle(msg([0x11, 1, 0xFF, 9, 0x3B, 2])) == [] && b.handle([0x10, 3, 0x8F, 0, 0x0B, 9, 0]) == [], "ignores errors")
+check(b.handle([]) == [] && b.handle([0x11, 1]) == [] && b.handle(msg([0x11, 200, 9, 0])) == [], "ignores broken messages")
+var asleep = ThumbButton()
+check(asleep.handle(msg([0x11, 1, 4, 0x00, 1])) == lookUps, "sets up a mouse that was asleep at launch")
+check(asleep.handle(msg([0x11, 1, 0, 0x0B, 0])) == [], "leaves a mouse without the feature alone")
+for n in 0...20 { for v in [UInt8(0), 0xFF, 0x11] { _ = b.handle([UInt8](repeating: v, count: n)) } }
+check(true, "survives junk of every length")
+
+print(failures == 0 ? "All passed" : "\(failures) failed")
+if failures > 0 { fatalError() }
