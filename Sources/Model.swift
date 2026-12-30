@@ -6,9 +6,6 @@ enum PanelPart: String {
     case details, awake, wheel, thumb, devices, apps, network, settings
 
     var isSection: Bool { [.devices, .apps, .network, .settings].contains(self) }
-    /// These stay open for next time. The others start closed, and read nothing until they are opened.
-    static let remembered: [PanelPart] = [.details, .devices]
-    var setting: String { rawValue + "Open" }
 }
 
 /// Connects the settings in the panel to the parts that do the work.
@@ -30,6 +27,7 @@ final class Model: ObservableObject {
     @Published var coolFans: Bool
     @Published var fanState = FanLink.State.automatic
     @Published var fanHelperInstalled = FanLink.isInstalled
+    /// Stays as it is when the panel closes, but nothing is read then. All closed when the app opens.
     @Published var open: Set<PanelPart> = []
     @Published var stayActive = StayActiveTime.off
     @Published var stayActiveFailed = false
@@ -62,7 +60,6 @@ final class Model: ObservableObject {
         linesPerTick = min(max(settings.integer(forKey: "linesPerTick"), 0), 10)
         coolFans = settings.bool(forKey: "coolFans")
         awakeTime = AwakeTime(rawValue: settings.integer(forKey: "awakeMinutes")) ?? .forever
-        open = Self.rememberedParts
         shown = Set(BarPart.allCases.filter { UserDefaults.standard.bool(forKey: $0.rawValue) })
     }
 
@@ -346,8 +343,6 @@ final class Model: ObservableObject {
 
     // MARK: Panel and login
 
-    private static var rememberedParts: Set<PanelPart> { Set(PanelPart.remembered.filter { UserDefaults.standard.bool(forKey: $0.setting) }) }
-
     func toggle(_ part: PanelPart) {
         var now = open
         if now.remove(part) == nil {
@@ -355,7 +350,6 @@ final class Model: ObservableObject {
             now.insert(part)
         }
         open = now
-        for part in PanelPart.remembered { settings.set(now.contains(part), forKey: part.setting) }
         if part == .details || part == .devices { updateSensors() }
         updateSections()
     }
@@ -386,7 +380,6 @@ final class Model: ObservableObject {
     func panelClosed() {
         panelOpen = false
         sensors.stopWatchingAccessories()
-        open = Self.rememberedParts
         updateSections()
         updateSensors()
     }

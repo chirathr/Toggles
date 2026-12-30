@@ -58,7 +58,7 @@ unchanged code again keeps it.
 ## The panel
 
 Click a title with an arrow to open it. **Devices**, **Top apps**, **Network** and **Settings** open one at a time, so that the
-panel always fits the screen. Top apps and Network always start closed, and do nothing until they are opened.
+panel always fits the screen. What you open stays open until Toggles quits, but does nothing while the panel is closed.
 
 ## Keep Mac awake
 

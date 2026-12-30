@@ -1,4 +1,4 @@
-import CoreGraphics
+import ApplicationServices
 import Foundation
 import os
 
@@ -24,7 +24,8 @@ enum StayActiveTime: Int, CaseIterable, Identifiable {  // in minutes
 final class StayActive {
     /// Called with whether the last attempt worked.
     var onResult: (Bool) -> Void = { _ in }
-    static var isAllowed: Bool { CGPreflightPostEventAccess() }
+    /// Asks about the wheel's permission. The check meant for moving the pointer keeps its first answer until the app restarts.
+    static var isAllowed: Bool { AXIsProcessTrusted() }
 
     private let log = Logger(subsystem: "local.toggles", category: "stay active")
     private var time = StayActiveTime.off
