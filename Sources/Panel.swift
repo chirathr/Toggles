@@ -4,7 +4,7 @@ import SwiftUI
 struct Panel: View {
     @ObservedObject var model: Model
 
-    static let iconWidth: CGFloat = 20, iconGap: CGFloat = 8, columnGap: CGFloat = 12
+    static let iconWidth: CGFloat = 20, iconGap: CGFloat = 8
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -58,11 +58,23 @@ struct Panel: View {
                     .labelsHidden().controlSize(.small).fixedSize()
                 }
             }
+            indented {
+                HStack {
+                    Text("Show cup in menu bar")
+                    Spacer(minLength: 8)
+                    toggle("Show cup in menu bar", model.shown.contains(.cup)) { model.set(.cup, shown: $0) }
+                }
+            }
             Divider()
 
-            heading("Show in menu bar")
-            columns { barSwitch(.battery) } _: { barSwitch(.cpu) }
-            columns { barSwitch(.cup) } _: { barSwitch(.power) }
+            heading("Readings in menu bar")
+            HStack(spacing: 0) {
+                barSwitch(.battery)
+                Spacer(minLength: 4)
+                barSwitch(.cpu)
+                Spacer(minLength: 4)
+                barSwitch(.power)
+            }
             Divider()
 
             row("power", "Start at login", nil) {
@@ -146,13 +158,6 @@ struct Panel: View {
     /// Lines up with the text of the rows.
     private func indented(@ViewBuilder _ content: () -> some View) -> some View {
         content().padding(.leading, Self.iconWidth + Self.iconGap)
-    }
-
-    private func columns(@ViewBuilder _ left: () -> some View, @ViewBuilder _ right: () -> some View) -> some View {
-        HStack(spacing: Self.columnGap) {
-            left().frame(maxWidth: .infinity, alignment: .leading)
-            right().frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 
     private func reading(_ value: String?, _ title: String, battery: MacBattery? = nil) -> some View {

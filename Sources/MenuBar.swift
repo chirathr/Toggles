@@ -11,7 +11,7 @@ enum BarPart: String, CaseIterable, Identifiable {
         case .cup: "Coffee cup"
         case .battery: "Battery"
         case .cpu: "Temperature"
-        case .power: "Power use"
+        case .power: "Power"
         }
     }
 }
